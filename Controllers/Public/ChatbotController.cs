@@ -67,6 +67,11 @@ public class ChatbotController : ControllerBase
         }
 
         var result = await _chatbotService.SendMessageAsync(request, cancellationToken);
+        if (!result.Success)
+        {
+            return StatusCode(result.HttpStatusCode is >= 400 and <= 599 ? result.HttpStatusCode : 502, result);
+        }
+
         return Ok(result);
     }
 

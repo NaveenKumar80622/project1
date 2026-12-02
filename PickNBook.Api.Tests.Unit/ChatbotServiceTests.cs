@@ -85,14 +85,13 @@ public class ChatbotServiceTests
 
         using var reqDoc = JsonDocument.Parse(capturedBody!);
         var contents = reqDoc.RootElement.GetProperty("contents");
-        // Role "system" from client must be normalized to "user", never trusted as system instruction
         Assert.Equal("user", contents[0].GetProperty("role").GetString());
         Assert.Equal("model", contents[1].GetProperty("role").GetString());
         var genConfig = reqDoc.RootElement.GetProperty("generationConfig");
         Assert.Equal(1024, genConfig.GetProperty("thinkingConfig").GetProperty("thinkingBudget").GetInt32());
 
         Assert.True(response.Success);
-        Assert.False(response.IsFallback);
+        Assert.Equal(200, response.HttpStatusCode);
         Assert.Equal("travel_search", response.Intent);
         Assert.DoesNotContain(response.Actions, a => a.Path.Contains("phish.example.com"));
         Assert.Contains(response.Actions, a => a.Path.StartsWith("/search/flights?"));
@@ -165,12 +164,12 @@ public class ChatbotServiceTests
         Assert.Equal(2, requestedUrls.Count);
         Assert.Contains("gemini-3.5-flash-lite", requestedUrls[0]);
         Assert.Contains("gemini-flash-lite-latest", requestedUrls[1]);
-        Assert.False(response.IsFallback);
+        Assert.True(response.Success);
         Assert.Contains(response.Actions, a => a.Path == "/legal/refund-cancellation-policy");
     }
 
     [Fact]
-    public async Task SendMessageAsync_ReturnsDeterministicFallbackWhenApiKeyMissing()
+    public async Task SendMessageAsync_Returns503ErrorWithoutFallbackWhenApiKeyMissing()
     {
         var service = new ChatbotService(
             new HttpClient(new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)))),
@@ -178,13 +177,75 @@ public class ChatbotServiceTests
             new ChatbotKnowledgeProvider(),
             NullLogger<ChatbotService>.Instance);
 
-        var response = await service.SendMessageAsync(new ChatbotRequest { Message = "Where can I download my ticket?" });
+        var response = await service.SendMessageAsync(new ChatbotRequest { Message = "Plan a Goa trip" });
 
         Assert.False(service.GetPublicConfig().AiConfigured);
-        Assert.True(response.Success);
-        Assert.True(response.IsFallback);
-        Assert.Equal("ticket_help", response.Intent);
-        Assert.Contains(response.Actions, a => a.Path == "/print-ticket");
+        Assert.False(response.Success);
+        Assert.Equal(503, response.HttpStatusCode);
+        Assert.Equal("AI_KEY_MISSING", response.ErrorCode);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_FailsLoudlyOn401WithoutRetryOrFallbackAndRedactsKey()
+    {
+        var requestedUrls = new List<string>();
+        var errBody = """
+        {
+          "error": {
+            "code": 401,
+            "message": "API key not valid for AQ.secret-unit-key",
+            "status": "UNAUTHENTICATED"
+          }
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            requestedUrls.Add(req.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(errBody, Encoding.UTF8, "application/json")
+            });
+        });
+
+        var service = new ChatbotService(
+            new HttpClient(handler),
+            Options.Create(CreateSettings("AQ.secret-unit-key")),
+            new ChatbotKnowledgeProvider(),
+            NullLogger<ChatbotService>.Instance);
+
+        var response = await service.SendMessageAsync(new ChatbotRequest { Message = "Find flights from HYD to GOI" });
+
+        Assert.Single(requestedUrls);
+        Assert.False(response.Success);
+        Assert.Equal(502, response.HttpStatusCode);
+        Assert.Equal("AI_AUTH_ERROR", response.ErrorCode);
+        Assert.Contains("UNAUTHENTICATED", response.Reply);
+        Assert.DoesNotContain("AQ.secret-unit-key", response.Reply);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_FailsLoudlyWhenAllModelsReturn503()
+    {
+        var requestedUrls = new List<string>();
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            requestedUrls.Add(req.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        });
+
+        var service = new ChatbotService(
+            new HttpClient(handler),
+            Options.Create(CreateSettings()),
+            new ChatbotKnowledgeProvider(),
+            NullLogger<ChatbotService>.Instance);
+
+        var response = await service.SendMessageAsync(new ChatbotRequest { Message = "Find buses from HYD to BLR" });
+
+        Assert.Equal(3, requestedUrls.Count);
+        Assert.False(response.Success);
+        Assert.Equal(503, response.HttpStatusCode);
+        Assert.Equal("AI_UNAVAILABLE", response.ErrorCode);
     }
 
     private sealed class StubHttpMessageHandler : HttpMessageHandler

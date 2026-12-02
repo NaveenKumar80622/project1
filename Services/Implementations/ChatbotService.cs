@@ -74,6 +74,8 @@ public class ChatbotService : IChatbotService
             return new ChatbotResponse
             {
                 Success = false,
+                HttpStatusCode = 400,
+                ErrorCode = "MESSAGE_REQUIRED",
                 Intent = "validation_error",
                 Reply = "Please enter a travel question or route so I can help."
             };
@@ -84,6 +86,7 @@ public class ChatbotService : IChatbotService
             return new ChatbotResponse
             {
                 Success = true,
+                HttpStatusCode = 200,
                 Intent = "out_of_scope",
                 Vertical = "general",
                 Reply = "I'm Pick&Book's customer travel assistant—I don't have access to databases, internal configurations, or admin systems. I can help you search flights, buses, or hotels, check refund rules, or retrieve your ticket.",
@@ -96,10 +99,29 @@ public class ChatbotService : IChatbotService
             };
         }
 
-        if (!_settings.Enabled || string.IsNullOrWhiteSpace(_settings.ApiKey))
+        if (!_settings.Enabled)
         {
-            _logger.LogWarning("Chatbot unavailable or missing API key; serving deterministic travel fallback.");
-            return _knowledge.BuildFallbackResponse(message, todayIst, request.Context);
+            return new ChatbotResponse
+            {
+                Success = false,
+                HttpStatusCode = 503,
+                ErrorCode = "CHATBOT_DISABLED",
+                Intent = "unavailable",
+                Reply = "Pick&Book travel assistant is currently disabled."
+            };
+        }
+
+        if (string.IsNullOrWhiteSpace(_settings.ApiKey))
+        {
+            _logger.LogWarning("Chatbot API key is missing.");
+            return new ChatbotResponse
+            {
+                Success = false,
+                HttpStatusCode = 503,
+                ErrorCode = "AI_KEY_MISSING",
+                Intent = "error",
+                Reply = "Chatbot API key is not configured on the server."
+            };
         }
 
         var maxLen = Math.Clamp(_settings.MaxMessageLength, 100, 1000);
@@ -121,19 +143,20 @@ public class ChatbotService : IChatbotService
         .ToList();
 
         var ok = false;
+        var lastStatusCode = HttpStatusCode.BadGateway;
         var rawResponse = string.Empty;
+        string? lastUpstreamError = null;
 
         for (int i = 0; i < candidateModels.Count; i++)
         {
             var model = candidateModels[i];
-            HttpStatusCode statusCode;
-            (ok, statusCode, rawResponse) = await CallGeminiAsync(model, payloadJson, cancellationToken);
+            (ok, lastStatusCode, rawResponse, lastUpstreamError) = await CallGeminiAsync(model, payloadJson, cancellationToken);
             if (ok && !string.IsNullOrWhiteSpace(rawResponse))
             {
                 break;
             }
 
-            var retryable = statusCode is HttpStatusCode.ServiceUnavailable
+            var retryable = lastStatusCode is HttpStatusCode.ServiceUnavailable
                 or HttpStatusCode.NotFound
                 or HttpStatusCode.TooManyRequests
                 or HttpStatusCode.GatewayTimeout;
@@ -144,25 +167,72 @@ public class ChatbotService : IChatbotService
             }
 
             _logger.LogWarning("Gemini model {Model} returned {StatusCode}; retrying next model.",
-                model, (int)statusCode);
+                model, (int)lastStatusCode);
         }
 
         if (!ok || string.IsNullOrWhiteSpace(rawResponse))
         {
-            return _knowledge.BuildFallbackResponse(message, todayIst, request.Context);
+            return BuildUpstreamErrorResponse(lastStatusCode, lastUpstreamError);
         }
 
         var parsed = ParseAndSanitizeGeminiResponse(rawResponse, todayIst);
         if (parsed == null)
         {
-            _logger.LogWarning("Failed to parse Gemini JSON output; returning deterministic fallback.");
-            return _knowledge.BuildFallbackResponse(message, todayIst, request.Context);
+            _logger.LogWarning("Failed to parse Gemini JSON output.");
+            return new ChatbotResponse
+            {
+                Success = false,
+                HttpStatusCode = 502,
+                ErrorCode = "AI_INVALID_RESPONSE",
+                Intent = "error",
+                Reply = "The AI service returned an unreadable response. Please try again."
+            };
         }
 
         return parsed;
     }
 
-    private async Task<(bool Ok, HttpStatusCode StatusCode, string Body)> CallGeminiAsync(
+    private static ChatbotResponse BuildUpstreamErrorResponse(HttpStatusCode statusCode, string? upstreamError)
+    {
+        var (errorCode, httpStatus, defaultMsg) = statusCode switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => (
+                "AI_AUTH_ERROR",
+                502,
+                "AI authentication failed (invalid or unauthorized API key)."),
+            HttpStatusCode.TooManyRequests => (
+                "AI_RATE_LIMIT",
+                429,
+                "AI provider rate limit exceeded. Please wait a moment and try again."),
+            HttpStatusCode.GatewayTimeout => (
+                "AI_TIMEOUT",
+                504,
+                "AI provider timed out before responding. Please try again."),
+            HttpStatusCode.ServiceUnavailable => (
+                "AI_UNAVAILABLE",
+                503,
+                "AI provider is temporarily unavailable. Please try again shortly."),
+            _ => (
+                "AI_UPSTREAM_ERROR",
+                502,
+                $"AI provider returned HTTP {(int)statusCode}.")
+        };
+
+        var detail = string.IsNullOrWhiteSpace(upstreamError)
+            ? defaultMsg
+            : $"{defaultMsg} ({upstreamError})";
+
+        return new ChatbotResponse
+        {
+            Success = false,
+            HttpStatusCode = httpStatus,
+            ErrorCode = errorCode,
+            Intent = "error",
+            Reply = detail
+        };
+    }
+
+    private async Task<(bool Ok, HttpStatusCode StatusCode, string Body, string? ErrorSummary)> CallGeminiAsync(
         string model,
         string payloadJson,
         CancellationToken cancellationToken)
@@ -185,24 +255,57 @@ public class ChatbotService : IChatbotService
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("Gemini API returned HTTP {StatusCode} for model {Model}.",
-                    (int)response.StatusCode, model);
-                return (false, response.StatusCode, string.Empty);
+                var summary = ExtractGoogleErrorSummary(responseText, _settings.ApiKey);
+                _logger.LogWarning("Gemini API returned HTTP {StatusCode} for model {Model}: {Summary}",
+                    (int)response.StatusCode, model, summary ?? "no body");
+                return (false, response.StatusCode, string.Empty, summary);
             }
 
-            return (true, response.StatusCode, responseText);
+            return (true, response.StatusCode, responseText, null);
         }
         catch (OperationCanceledException)
         {
             _logger.LogWarning("Gemini API request timed out after {TimeoutSeconds}s for model {Model}.",
                 timeoutSeconds, model);
-            return (false, HttpStatusCode.GatewayTimeout, string.Empty);
+            return (false, HttpStatusCode.GatewayTimeout, string.Empty, $"Timed out after {timeoutSeconds}s");
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Gemini API request failed for model {Model}.", model);
-            return (false, HttpStatusCode.BadGateway, string.Empty);
+            return (false, HttpStatusCode.BadGateway, string.Empty, ex.Message);
         }
+    }
+
+    private static string? ExtractGoogleErrorSummary(string? rawBody, string apiKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawBody)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.TryGetProperty("error", out var err))
+            {
+                var status = err.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String
+                    ? s.GetString()
+                    : null;
+                var msg = err.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
+                    ? m.GetString()
+                    : null;
+
+                var combined = string.Join(": ", new[] { status, msg }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    combined = combined.Replace(apiKey.Trim(), "[REDACTED]", StringComparison.Ordinal);
+                }
+                return string.IsNullOrWhiteSpace(combined) ? null : combined;
+            }
+        }
+        catch
+        {
+            // Ignore malformed upstream error JSON
+        }
+
+        return null;
     }
 
     private string BuildGeminiRequestJson(
@@ -463,14 +566,14 @@ public class ChatbotService : IChatbotService
             return new ChatbotResponse
             {
                 Success = true,
+                HttpStatusCode = 200,
                 Reply = structured.Reply.Trim(),
                 Intent = string.IsNullOrWhiteSpace(structured.Intent) ? "policy_faq" : structured.Intent.Trim(),
                 Vertical = string.IsNullOrWhiteSpace(structured.Vertical) ? "general" : structured.Vertical.Trim(),
                 Actions = actions,
                 QuickReplies = quickReplies,
                 SupportPrefill = supportPrefill,
-                Disclaimer = disclaimer,
-                IsFallback = false
+                Disclaimer = disclaimer
             };
         }
         catch

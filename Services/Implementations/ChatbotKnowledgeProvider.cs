@@ -367,115 +367,6 @@ STRICT BOUNDARIES & SECURITY:
         return null;
     }
 
-    public ChatbotResponse BuildFallbackResponse(string userMessage, DateOnly todayIst, ChatbotPageContext? context)
-    {
-        var lower = (userMessage ?? string.Empty).ToLowerInvariant();
-
-        if (Regex.IsMatch(lower, @"\b(refund|cancel|cancellation|no[- ]?show)\b"))
-        {
-            return new ChatbotResponse
-            {
-                Success = true,
-                Intent = "refund_help",
-                Vertical = DetectVerticalFromText(lower, context?.ActiveVertical),
-                Reply = "Cancellations follow the airline, bus operator, or hotel room policy. Pick&Book service/convenience fees and coupons are generally non-refundable unless cancelled by the operator or airline. Approved refunds go back to your original payment method—typically 5-10 business days for buses and 7-15 business days for flights after confirmation.",
-                Actions = new List<ChatbotActionDto>
-                {
-                    new() { Type = "navigate", Label = "View Refund & Cancellation Policy", Path = "/legal/refund-cancellation-policy" },
-                    new() { Type = "navigate", Label = "Contact Support", Path = "/contact-us" }
-                },
-                QuickReplies = new List<string> { "Where is my ticket?", "Payment deducted but no ticket", "Contact support" },
-                Disclaimer = "Exact cancellation charges and refundable amounts are shown on your booking cancellation screen before confirmation.",
-                IsFallback = true
-            };
-        }
-
-        if (Regex.IsMatch(lower, @"\b(ticket|pnr|voucher|download|print|check[- ]?in|web check)\b"))
-        {
-            return new ChatbotResponse
-            {
-                Success = true,
-                Intent = "ticket_help",
-                Vertical = DetectVerticalFromText(lower, context?.ActiveVertical),
-                Reply = "You can view or download your e-ticket anytime from Print Ticket or Fetch Ticket using your booking reference, mobile number, or email—or from My Bookings if you're signed in. For flights, airline web check-in links are also available on the Web Check-In page.",
-                Actions = new List<ChatbotActionDto>
-                {
-                    new() { Type = "navigate", Label = "Print / Fetch Ticket", Path = "/print-ticket" },
-                    new() { Type = "navigate", Label = "Airline Web Check-In", Path = "/web-checkin" }
-                },
-                QuickReplies = new List<string> { "Payment succeeded but ticket pending", "Cancellation policy", "Contact support" },
-                IsFallback = true
-            };
-        }
-
-        if (Regex.IsMatch(lower, @"\b(payment|debited|cashfree|pending|failed|deducted|wallet)\b"))
-        {
-            return new ChatbotResponse
-            {
-                Success = true,
-                Intent = "support_handoff",
-                Vertical = "general",
-                Reply = "If your payment succeeded via Cashfree or Wallet and your ticket is still confirming, Pick&Book automatically verifies fulfillment within a few minutes or initiates a refund (typically 5-7 business days). Please check Print Ticket or reach out via Contact Support with your booking reference/order ID if it stays pending.",
-                Actions = new List<ChatbotActionDto>
-                {
-                    new() { Type = "navigate", Label = "Check Print / Fetch Ticket", Path = "/print-ticket" },
-                    new() { Type = "support", Label = "Contact Support", Path = "/contact-us" }
-                },
-                QuickReplies = new List<string> { "Refund timeline", "Download ticket" },
-                IsFallback = true
-            };
-        }
-
-        if (Regex.IsMatch(lower, @"\b(flight|flights|fly|bus|buses|hotel|hotels|stay|room)\b"))
-        {
-            var detected = DetectVerticalFromText(lower, context?.ActiveVertical);
-            var path = detected switch
-            {
-                "flight" => "/?tab=flights",
-                "hotel" => "/?tab=hotels",
-                _ => "/?tab=buses"
-            };
-            var label = detected switch
-            {
-                "flight" => "Search Flights",
-                "hotel" => "Search Hotels",
-                _ => "Search Buses"
-            };
-
-            return new ChatbotResponse
-            {
-                Success = true,
-                Intent = "travel_search",
-                Vertical = detected,
-                Reply = $"You can search and compare live {detected} options directly on Pick&Book. Click below to open the {detected} search bar and enter your cities and dates.",
-                Actions = new List<ChatbotActionDto>
-                {
-                    new() { Type = "navigate", Label = label, Path = path }
-                },
-                QuickReplies = new List<string> { "Cancellation policy", "Print my ticket", "Contact support" },
-                Disclaimer = "Live fares and seat/room availability are confirmed on the search results page.",
-                IsFallback = true
-            };
-        }
-
-        return new ChatbotResponse
-        {
-            Success = true,
-            Intent = "fallback",
-            Vertical = "general",
-            Reply = "I can help you search Flights, Buses, or Hotels on Pick&Book, explain cancellation and refund rules, guide you to download your ticket or complete web check-in, or connect you with support.",
-            Actions = new List<ChatbotActionDto>
-            {
-                new() { Type = "navigate", Label = "Search Flights", Path = "/?tab=flights" },
-                new() { Type = "navigate", Label = "Search Buses", Path = "/?tab=buses" },
-                new() { Type = "navigate", Label = "Search Hotels", Path = "/?tab=hotels" },
-                new() { Type = "navigate", Label = "Print Ticket", Path = "/print-ticket" }
-            },
-            QuickReplies = DefaultStarterPrompts.Take(3).ToList(),
-            IsFallback = true
-        };
-    }
-
     private static string LoadKnowledgeSummary(string? contentRootPath)
     {
         if (!string.IsNullOrWhiteSpace(contentRootPath))
@@ -511,14 +402,6 @@ STRICT BOUNDARIES & SECURITY:
             "hotel" or "hotels" => "hotel",
             _ => "general"
         };
-    }
-
-    private static string DetectVerticalFromText(string lowerText, string? fallbackVertical)
-    {
-        if (Regex.IsMatch(lowerText, @"\b(flight|flights|fly|airline|airports?|web check)\b")) return "flight";
-        if (Regex.IsMatch(lowerText, @"\b(bus|buses|sleeper|boarding point)\b")) return "bus";
-        if (Regex.IsMatch(lowerText, @"\b(hotel|hotels|stay|room|check[- ]?in)\b")) return "hotel";
-        return NormalizeVertical(fallbackVertical);
     }
 
     private static string FormatFlightLocation(string? raw)

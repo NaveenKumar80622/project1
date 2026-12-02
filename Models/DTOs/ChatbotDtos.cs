@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace PickNBook.Api.Models.DTOs;
 
@@ -37,6 +38,7 @@ public class ChatbotSupportPrefillDto
 public class ChatbotResponse
 {
     public bool Success { get; set; } = true;
+    public string? ErrorCode { get; set; }
     public string Reply { get; set; } = string.Empty;
     public string Intent { get; set; } = "policy_faq";
     public string Vertical { get; set; } = "general";
@@ -44,7 +46,9 @@ public class ChatbotResponse
     public List<string> QuickReplies { get; set; } = new();
     public ChatbotSupportPrefillDto? SupportPrefill { get; set; }
     public string? Disclaimer { get; set; }
-    public bool IsFallback { get; set; }
+
+    [JsonIgnore]
+    public int HttpStatusCode { get; set; } = 200;
 }
 
 public class ChatbotPublicConfigResponse

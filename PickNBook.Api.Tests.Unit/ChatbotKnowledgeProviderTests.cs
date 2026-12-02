@@ -102,17 +102,4 @@ public class ChatbotKnowledgeProviderTests
             Assert.Null(sanitized);
         }
     }
-
-    [Fact]
-    public void BuildFallbackResponse_RefundQuestion_ReturnsPolicyLink()
-    {
-        var response = _provider.BuildFallbackResponse(
-            "How long does bus refund take?",
-            new DateOnly(2026, 12, 2),
-            new ChatbotPageContext { CurrentPath = "/" });
-
-        Assert.True(response.IsFallback);
-        Assert.Equal("refund_help", response.Intent);
-        Assert.Contains(response.Actions, a => a.Path == "/legal/refund-cancellation-policy");
-    }
 }

@@ -73,11 +73,35 @@ public class ChatbotControllerTests
         Assert.Equal(400, result!.StatusCode);
     }
 
+    [Fact]
+    public async Task UpstreamFailure_ReturnsServiceErrorStatusInsteadOf200()
+    {
+        var controller = new ChatbotController(new FailingChatbotService())
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext()
+            }
+        };
+
+        var result = await controller.SendMessage(new ChatbotRequest { Message = "Hello" }, CancellationToken.None) as ObjectResult;
+        Assert.NotNull(result);
+        Assert.Equal(502, result!.StatusCode);
+    }
+
     private sealed class FakeChatbotService : IChatbotService
     {
-        public ChatbotPublicConfigResponse GetPublicConfig() => new() { Enabled = true, MaxMessageLength = 500 };
+        public ChatbotPublicConfigResponse GetPublicConfig() => new() { Enabled = true, AiConfigured = true, MaxMessageLength = 500 };
 
         public Task<ChatbotResponse> SendMessageAsync(ChatbotRequest request, CancellationToken cancellationToken = default)
-            => Task.FromResult(new ChatbotResponse { Success = true, Reply = "OK" });
+            => Task.FromResult(new ChatbotResponse { Success = true, HttpStatusCode = 200, Reply = "OK" });
+    }
+
+    private sealed class FailingChatbotService : IChatbotService
+    {
+        public ChatbotPublicConfigResponse GetPublicConfig() => new() { Enabled = true, AiConfigured = true, MaxMessageLength = 500 };
+
+        public Task<ChatbotResponse> SendMessageAsync(ChatbotRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatbotResponse { Success = false, HttpStatusCode = 502, ErrorCode = "AI_AUTH_ERROR", Reply = "Invalid key" });
     }
 }

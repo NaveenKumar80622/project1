@@ -35,13 +35,14 @@ public class ChatbotRateLimiterIntegrationTests
         builder.Services.Configure<ChatbotSettings>(opts =>
         {
             opts.Enabled = true;
-            opts.ApiKey = ""; // Uses deterministic fallback (no external network call in unit test)
+            opts.ApiKey = "AQ.integration-test-key";
             opts.MaxMessageLength = 500;
             opts.RateLimitPerMinute = perMinuteLimit;
         });
 
         builder.Services.AddSingleton<IChatbotKnowledgeProvider, ChatbotKnowledgeProvider>();
-        builder.Services.AddHttpClient<IChatbotService, ChatbotService>();
+        builder.Services.AddHttpClient<IChatbotService, ChatbotService>()
+            .ConfigurePrimaryHttpMessageHandler(() => new StubGeminiHandler());
 
         builder.Services.AddAuthentication("TestScheme")
             .AddScheme<AuthenticationSchemeOptions, HeaderRoleAuthHandler>("TestScheme", _ => { });
@@ -157,6 +158,26 @@ public class ChatbotRateLimiterIntegrationTests
             var identity = new ClaimsIdentity(claims, Scheme.Name);
             var principal = new ClaimsPrincipal(identity);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+        }
+    }
+
+    private sealed class StubGeminiHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            const string geminiJson = """
+            {
+              "candidates": [{
+                "content": {
+                  "parts": [{ "text": "{\"reply\":\"Bus refunds take 5-10 business days.\",\"intent\":\"refund_help\",\"vertical\":\"bus\"}" }]
+                }
+              }]
+            }
+            """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(geminiJson, Encoding.UTF8, "application/json")
+            });
         }
     }
 }

@@ -22,7 +22,5 @@ public interface IChatbotKnowledgeProvider
         string? tripType,
         DateOnly todayIst);
 
-    ChatbotResponse BuildFallbackResponse(string userMessage, DateOnly todayIst, ChatbotPageContext? context);
-
     IReadOnlyList<string> GetStarterPrompts();
 }
