@@ -56,6 +56,7 @@ public class ChatbotService : IChatbotService
         return new ChatbotPublicConfigResponse
         {
             Enabled = _settings.Enabled,
+            AiConfigured = !string.IsNullOrWhiteSpace(_settings.ApiKey),
             MaxMessageLength = Math.Clamp(_settings.MaxMessageLength, 100, 1000),
             StarterPrompts = _knowledge.GetStarterPrompts().ToList()
         };
@@ -109,18 +110,41 @@ public class ChatbotService : IChatbotService
 
         var payloadJson = BuildGeminiRequestJson(message, request.History, request.Context, todayIst);
 
-        var primaryModel = string.IsNullOrWhiteSpace(_settings.Model) ? "gemini-3.5-flash-lite" : _settings.Model.Trim();
-        var (ok, statusCode, rawResponse) = await CallGeminiAsync(primaryModel, payloadJson, cancellationToken);
-
-        if (!ok &&
-            (statusCode == HttpStatusCode.ServiceUnavailable || statusCode == HttpStatusCode.NotFound) &&
-            !string.IsNullOrWhiteSpace(_settings.FallbackModel) &&
-            !string.Equals(primaryModel, _settings.FallbackModel.Trim(), StringComparison.OrdinalIgnoreCase))
+        var candidateModels = new[]
         {
-            var fallbackModel = _settings.FallbackModel.Trim();
-            _logger.LogWarning("Primary Gemini model {Model} returned {StatusCode}; retrying with {FallbackModel}.",
-                primaryModel, (int)statusCode, fallbackModel);
-            (ok, statusCode, rawResponse) = await CallGeminiAsync(fallbackModel, payloadJson, cancellationToken);
+            string.IsNullOrWhiteSpace(_settings.Model) ? "gemini-flash-lite-latest" : _settings.Model.Trim(),
+            _settings.FallbackModel?.Trim() ?? string.Empty,
+            _settings.SecondaryFallbackModel?.Trim() ?? string.Empty
+        }
+        .Where(m => !string.IsNullOrWhiteSpace(m))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+        var ok = false;
+        var rawResponse = string.Empty;
+
+        for (int i = 0; i < candidateModels.Count; i++)
+        {
+            var model = candidateModels[i];
+            HttpStatusCode statusCode;
+            (ok, statusCode, rawResponse) = await CallGeminiAsync(model, payloadJson, cancellationToken);
+            if (ok && !string.IsNullOrWhiteSpace(rawResponse))
+            {
+                break;
+            }
+
+            var retryable = statusCode is HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.GatewayTimeout;
+
+            if (!retryable || i == candidateModels.Count - 1)
+            {
+                break;
+            }
+
+            _logger.LogWarning("Gemini model {Model} returned {StatusCode}; retrying next model.",
+                model, (int)statusCode);
         }
 
         if (!ok || string.IsNullOrWhiteSpace(rawResponse))
@@ -231,8 +255,11 @@ public class ChatbotService : IChatbotService
             generationConfig = new
             {
                 temperature = Math.Clamp(_settings.Temperature, 0.0, 1.0),
-                maxOutputTokens = Math.Clamp(_settings.MaxOutputTokens, 150, 1024),
+                maxOutputTokens = Math.Clamp(_settings.MaxOutputTokens, 250, 4096),
                 responseMimeType = "application/json",
+                thinkingConfig = _settings.ThinkingBudget > 0
+                    ? new { thinkingBudget = Math.Clamp(_settings.ThinkingBudget, 128, 4096) }
+                    : null,
                 responseJsonSchema = new
                 {
                     type = "object",
@@ -245,6 +272,7 @@ public class ChatbotService : IChatbotService
                             @enum = new[]
                             {
                                 "travel_search",
+                                "trip_planning",
                                 "policy_faq",
                                 "ticket_help",
                                 "refund_help",

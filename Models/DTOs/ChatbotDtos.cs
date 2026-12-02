@@ -50,6 +50,7 @@ public class ChatbotResponse
 public class ChatbotPublicConfigResponse
 {
     public bool Enabled { get; set; }
+    public bool AiConfigured { get; set; }
     public int MaxMessageLength { get; set; }
     public List<string> StarterPrompts { get; set; } = new();
 }

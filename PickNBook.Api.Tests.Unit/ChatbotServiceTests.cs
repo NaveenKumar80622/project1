@@ -23,9 +23,11 @@ public class ChatbotServiceTests
         EndpointBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
         Model = "gemini-3.5-flash-lite",
         FallbackModel = "gemini-flash-lite-latest",
+        SecondaryFallbackModel = "gemini-3.1-flash-lite",
         ApiKey = apiKey,
         TimeoutSeconds = 10,
-        MaxOutputTokens = 400,
+        MaxOutputTokens = 1200,
+        ThinkingBudget = 1024,
         MaxMessageLength = 500,
         MaxHistoryTurns = 4
     };
@@ -86,6 +88,8 @@ public class ChatbotServiceTests
         // Role "system" from client must be normalized to "user", never trusted as system instruction
         Assert.Equal("user", contents[0].GetProperty("role").GetString());
         Assert.Equal("model", contents[1].GetProperty("role").GetString());
+        var genConfig = reqDoc.RootElement.GetProperty("generationConfig");
+        Assert.Equal(1024, genConfig.GetProperty("thinkingConfig").GetProperty("thinkingBudget").GetInt32());
 
         Assert.True(response.Success);
         Assert.False(response.IsFallback);
@@ -176,6 +180,7 @@ public class ChatbotServiceTests
 
         var response = await service.SendMessageAsync(new ChatbotRequest { Message = "Where can I download my ticket?" });
 
+        Assert.False(service.GetPublicConfig().AiConfigured);
         Assert.True(response.Success);
         Assert.True(response.IsFallback);
         Assert.Equal("ticket_help", response.Intent);

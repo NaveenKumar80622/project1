@@ -73,7 +73,6 @@ builder.Services.Configure<CashfreeSettings>(
     builder.Configuration.GetSection("Cashfree"));
 
 builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
-builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
     builder.Configuration.GetSection(PickNBook.Api.Models.Config.PayloadLoggingOptions.SectionName));
 
 builder.Services.Configure<PickNBook.Api.Models.Config.ChatbotSettings>(
