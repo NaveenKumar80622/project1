@@ -4,6 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>5e5a40c4-0efb-4fa4-a044-76e3460c1527</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -43,6 +44,9 @@
 
   <ItemGroup>
     <Content Remove="wwwroot\profile-images.cs" />
+    <Content Update="Data\chatbot_kb.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

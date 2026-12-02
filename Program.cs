@@ -11,6 +11,8 @@ using PickNBook.Api.Services.Interfaces;
 using PickNBook.Api.Services.Implementations;
 using System.Text;
 using Serilog;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -52,7 +54,7 @@ Log.Logger = new LoggerConfiguration()
         .WriteTo.Async(a => a.File("Logs/hotel-api-.txt", rollingInterval: RollingInterval.Day), blockWhenFull: false)
     )
     .WriteTo.Logger(lc =>
-        // Dedicated SMS OTP log file — clean, shareable, no noise
+        // Dedicated SMS OTP log file â€” clean, shareable, no noise
         lc.Filter.ByIncludingOnly(evt =>
             evt.Properties.TryGetValue("SourceContext", out var ctx) &&
             (ctx.ToString().Contains("SmsOtpRequestLoggingMiddleware") ||
@@ -71,7 +73,46 @@ builder.Services.Configure<CashfreeSettings>(
     builder.Configuration.GetSection("Cashfree"));
 
 builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
+builder.Services.Configure<PickNBook.Api.Models.Config.PayloadLoggingOptions>(
     builder.Configuration.GetSection(PickNBook.Api.Models.Config.PayloadLoggingOptions.SectionName));
+
+builder.Services.Configure<PickNBook.Api.Models.Config.ChatbotSettings>(
+    builder.Configuration.GetSection(PickNBook.Api.Models.Config.ChatbotSettings.SectionName));
+builder.Services.AddSingleton<IChatbotKnowledgeProvider, ChatbotKnowledgeProvider>();
+builder.Services.AddHttpClient<IChatbotService, ChatbotService>();
+
+var chatbotPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("Chatbot:RateLimitPerMinute", 12), 3, 120);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"success\":false,\"code\":\"CHATBOT_RATE_LIMIT\",\"message\":\"You have sent too many chat messages. Please wait a moment and try again.\"}",
+            token);
+    };
+    options.AddPolicy("ChatbotPolicy", httpContext =>
+    {
+        var userId = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? httpContext.User?.FindFirst("sub")?.Value;
+        var guestId = httpContext.Request.Headers["X-Guest-Id"].FirstOrDefault();
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : (!string.IsNullOrWhiteSpace(guestId) ? $"guest:{guestId}" : $"ip:{ip}");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = chatbotPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
 
 builder.Services.AddHttpClient<ICashfreeService, CashfreeService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
@@ -395,7 +436,7 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/hotels", St
     appBuilder.UseMiddleware<PickNBook.Api.Middleware.HotelRequestLoggingMiddleware>();
 });
 
-// SMS OTP Logging Middleware — captures clean T1/T4 log for /api/Auth/send-login-otp
+// SMS OTP Logging Middleware â€” captures clean T1/T4 log for /api/Auth/send-login-otp
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/Auth/send-login-otp", StringComparison.OrdinalIgnoreCase), appBuilder =>
 {
     appBuilder.UseMiddleware<PickNBook.Api.Middleware.SmsOtpRequestLoggingMiddleware>();
@@ -472,7 +513,7 @@ if (!app.Environment.IsDevelopment())
 // Enable CORS (Must be before UseStaticFiles)
 app.UseCors("AllowFrontend");
 
-// 🔥 VERY IMPORTANT (Added this line only)
+// ðŸ”¥ VERY IMPORTANT (Added this line only)
 app.UseStaticFiles();
 
 app.UseOutputCache();
@@ -487,6 +528,7 @@ app.UseMiddleware<AccountSessionStatusMiddleware>();
 app.UseMiddleware<CentralSecurityMiddleware>();
 
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
