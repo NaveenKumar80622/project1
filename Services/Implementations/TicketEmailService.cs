@@ -570,50 +570,16 @@ public class TicketEmailService : ITicketEmailService
         // =========================================
         // EMAIL BODY
         // =========================================
+        var noticeBannerHtml = $@"
+      <div style=""margin-top: 14px; padding: 10px 14px; background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 6px; font-size: 11px; color: #92400e; line-height: 1.4;"">
+        * Reporting Time at the boarding point: <b style=""color: #78350f;"">{reportingTimeStr}</b> (15 minutes prior to departure)
+      </div>";
+
         var body = $@"
 <!DOCTYPE html>
 <html>
-<head>
-  <meta charset=""utf-8"">
-  <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-  <title>Your Bus Ticket - {request.BookingReference}</title>
-  <style>
-    @media only screen and (max-width: 600px) {{
-      .mobile-container {{
-        width: 100% !important;
-        max-width: 100% !important;
-        border-radius: 0 !important;
-      }}
-      .stack-col {{
-        display: block !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-      }}
-      .stack-col-border {{
-        border-right: none !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-      }}
-      .route-arrow {{
-        display: block !important;
-        width: 100% !important;
-        text-align: center !important;
-        transform: rotate(90deg) !important;
-        margin: 8px 0 !important;
-      }}
-      .text-mobile-left {{
-        text-align: left !important;
-        padding-top: 4px !important;
-      }}
-      .text-mobile-center {{
-        text-align: center !important;
-        margin-top: 10px !important;
-        border-left: none !important;
-        padding-left: 0 !important;
-      }}
-    }}
-  </style>
-</head>
-<body style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px 10px; color: #1e293b;"">
+{BuildBusEmailHeadHtml($"Your Bus Ticket - {request.BookingReference}")}
+<body class=""mobile-body"" style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px 10px; color: #1e293b;"">
   
   <div class=""mobile-container"" style=""max-width: 620px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);"">
     
@@ -648,35 +614,15 @@ public class TicketEmailService : ITicketEmailService
       </tr>
     </table>
 
-    <!-- 3. JOURNEY ROUTE & TIMELINE -->
-    <div style=""padding: 18px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;"">
-      <table style=""width: 100%; border-collapse: collapse;"">
-        <tr>
-          <td class=""stack-col"" style=""width: 44%; vertical-align: top;"">
-            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">DEPARTURE</div>
-            <div style=""font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 2px;"">{request.Origin}</div>
-            <div style=""font-size: 12px; color: #334155; font-weight: 600; margin-top: 2px;"">{boardingTimeStr}</div>
-            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
-              <b style=""color: #334155;"">Boarding Point:</b><br/>{request.BoardingPoint}
-            </div>
-          </td>
-          <td class=""route-arrow"" style=""width: 12%; text-align: center; vertical-align: middle;"">
-            <div style=""color: #dc2626; font-size: 22px; font-weight: bold; line-height: 1;"">&#10142;</div>
-          </td>
-          <td class=""stack-col"" style=""width: 44%; vertical-align: top;"">
-            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">ARRIVAL</div>
-            <div style=""font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 2px;"">{request.Destination}</div>
-            <div style=""font-size: 12px; color: #334155; font-weight: 600; margin-top: 2px;"">{droppingTimeStr}</div>
-            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
-              <b style=""color: #334155;"">Dropping Point:</b><br/>{request.ArrivalPoint}
-            </div>
-          </td>
-        </tr>
-      </table>
-      <div style=""margin-top: 14px; padding: 10px 14px; background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 6px; font-size: 11px; color: #92400e; line-height: 1.4;"">
-        * Reporting Time at the boarding point: <b style=""color: #78350f;"">{reportingTimeStr}</b> (15 minutes prior to departure)
-      </div>
-    </div>
+{BuildBusJourneyRouteHtml(
+    request.Origin,
+    boardingTimeStr,
+    request.BoardingPoint,
+    request.Destination,
+    droppingTimeStr,
+    request.ArrivalPoint,
+    "#dc2626",
+    noticeBannerHtml)}
 
     <!-- 4. PASSENGER & PAYMENT BOX -->
     <table style=""width: 100%; border-collapse: collapse; background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;"">
@@ -950,50 +896,16 @@ public class TicketEmailService : ITicketEmailService
         // =========================================
         // EMAIL BODY
         // =========================================
+        var cancelNoticeHtml = @"
+      <div style=""margin-top: 14px; padding: 10px 14px; background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 6px; font-size: 11px; color: #991b1b; line-height: 1.4;"">
+        &bull; <b>Cancellation Confirmation:</b> This bus booking has been successfully cancelled. The reserved seats have been released and this ticket is no longer valid for travel.
+      </div>";
+
         var body = $@"
 <!DOCTYPE html>
 <html>
-<head>
-  <meta charset=""utf-8"">
-  <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
-  <title>Bus Ticket Cancelled - {request.BookingReference}</title>
-  <style>
-    @media only screen and (max-width: 600px) {{
-      .mobile-container {{
-        width: 100% !important;
-        max-width: 100% !important;
-        border-radius: 0 !important;
-      }}
-      .stack-col {{
-        display: block !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-      }}
-      .stack-col-border {{
-        border-right: none !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-      }}
-      .route-arrow {{
-        display: block !important;
-        width: 100% !important;
-        text-align: center !important;
-        transform: rotate(90deg) !important;
-        margin: 8px 0 !important;
-      }}
-      .text-mobile-left {{
-        text-align: left !important;
-        padding-top: 4px !important;
-      }}
-      .text-mobile-center {{
-        text-align: center !important;
-        margin-top: 10px !important;
-        border-left: none !important;
-        padding-left: 0 !important;
-      }}
-    }}
-  </style>
-</head>
-<body style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px 10px; color: #1e293b;"">
+{BuildBusEmailHeadHtml($"Bus Ticket Cancelled - {request.BookingReference}")}
+<body class=""mobile-body"" style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px 10px; color: #1e293b;"">
   
   <div class=""mobile-container"" style=""max-width: 620px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);"">
     
@@ -1028,35 +940,15 @@ public class TicketEmailService : ITicketEmailService
       </tr>
     </table>
 
-    <!-- 3. JOURNEY ROUTE & TIMELINE -->
-    <div style=""padding: 18px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;"">
-      <table style=""width: 100%; border-collapse: collapse;"">
-        <tr>
-          <td class=""stack-col"" style=""width: 44%; vertical-align: top;"">
-            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">DEPARTURE</div>
-            <div style=""font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 2px;"">{request.Origin}</div>
-            <div style=""font-size: 12px; color: #334155; font-weight: 600; margin-top: 2px;"">{boardingTimeStr}</div>
-            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
-              <b style=""color: #334155;"">Boarding Point:</b><br/>{request.BoardingPoint ?? "-"}
-            </div>
-          </td>
-          <td class=""route-arrow"" style=""width: 12%; text-align: center; vertical-align: middle;"">
-            <div style=""color: #94a3b8; font-size: 22px; font-weight: bold; line-height: 1;"">&#10142;</div>
-          </td>
-          <td class=""stack-col"" style=""width: 44%; vertical-align: top;"">
-            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">ARRIVAL</div>
-            <div style=""font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 2px;"">{request.Destination}</div>
-            <div style=""font-size: 12px; color: #334155; font-weight: 600; margin-top: 2px;"">{droppingTimeStr}</div>
-            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
-              <b style=""color: #334155;"">Dropping Point:</b><br/>{request.ArrivalPoint ?? "-"}
-            </div>
-          </td>
-        </tr>
-      </table>
-      <div style=""margin-top: 14px; padding: 10px 14px; background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 6px; font-size: 11px; color: #991b1b; line-height: 1.4;"">
-        &bull; <b>Cancellation Confirmation:</b> This bus booking has been successfully cancelled. The reserved seats have been released and this ticket is no longer valid for travel.
-      </div>
-    </div>
+{BuildBusJourneyRouteHtml(
+    request.Origin,
+    boardingTimeStr,
+    request.BoardingPoint,
+    request.Destination,
+    droppingTimeStr,
+    request.ArrivalPoint,
+    "#94a3b8",
+    cancelNoticeHtml)}
 
     <!-- 4. PASSENGER & REFUND BREAKDOWN BOX -->
     <table style=""width: 100%; border-collapse: collapse; background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;"">
@@ -2015,6 +1907,86 @@ public class TicketEmailService : ITicketEmailService
         return sb.ToString();
     }
 
+    private static string BuildBusEmailHeadHtml(string title)
+    {
+        return $@"<head>
+  <meta charset=""utf-8"">
+  <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+  <title>{title}</title>
+  <style>
+    @media only screen and (max-width: 600px) {{
+      .mobile-body {{
+        padding: 8px 4px !important;
+      }}
+      .mobile-container {{
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 0 !important;
+      }}
+      .stack-col {{
+        display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }}
+      .stack-col-border {{
+        border-right: none !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+      }}
+      .route-box {{
+        padding: 14px 12px !important;
+      }}
+      .text-mobile-left {{
+        text-align: left !important;
+        padding-top: 4px !important;
+      }}
+    }}
+  </style>
+</head>";
+    }
+
+    private static string BuildBusJourneyRouteHtml(
+        string origin,
+        string boardingTimeStr,
+        string? boardingPoint,
+        string destination,
+        string droppingTimeStr,
+        string? arrivalPoint,
+        string arrowColor,
+        string noticeHtml)
+    {
+        var safeBoardingPoint = string.IsNullOrWhiteSpace(boardingPoint) ? "-" : boardingPoint;
+        var safeArrivalPoint = string.IsNullOrWhiteSpace(arrivalPoint) ? "-" : arrivalPoint;
+
+        return $@"
+    <!-- 3. JOURNEY ROUTE & TIMELINE -->
+    <div class=""route-box"" style=""padding: 18px 20px; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;"">
+      <table style=""width: 100%; border-collapse: collapse; table-layout: fixed;"">
+        <tr>
+          <td style=""width: 43%; vertical-align: top; text-align: left; padding-right: 6px; word-break: break-word;"">
+            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">DEPARTURE</div>
+            <div style=""font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px; line-height: 1.25;"">{origin}</div>
+            <div style=""font-size: 11px; color: #334155; font-weight: 600; margin-top: 3px; line-height: 1.3;"">{boardingTimeStr}</div>
+            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
+              <b style=""color: #334155;"">Boarding Point:</b><br/>{safeBoardingPoint}
+            </div>
+          </td>
+          <td style=""width: 14%; text-align: center; vertical-align: middle; padding: 0 2px;"">
+            <div style=""color: {arrowColor}; font-size: 20px; font-weight: bold; line-height: 1;"">&#10142;</div>
+          </td>
+          <td style=""width: 43%; vertical-align: top; text-align: right; padding-left: 6px; word-break: break-word;"">
+            <div style=""font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;"">ARRIVAL</div>
+            <div style=""font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px; line-height: 1.25;"">{destination}</div>
+            <div style=""font-size: 11px; color: #334155; font-weight: 600; margin-top: 3px; line-height: 1.3;"">{droppingTimeStr}</div>
+            <div style=""margin-top: 8px; font-size: 11px; color: #64748b; line-height: 1.4;"">
+              <b style=""color: #334155;"">Dropping Point:</b><br/>{safeArrivalPoint}
+            </div>
+          </td>
+        </tr>
+      </table>
+      {noticeHtml}
+    </div>";
+    }
+
     private static readonly Lazy<byte[]?> s_logoBytes = new(() =>
     {
         string[] candidateLogoPaths = new[]
@@ -2036,6 +2008,25 @@ public class TicketEmailService : ITicketEmailService
         {
             try { return File.ReadAllBytes(found); } catch { }
         }
+
+        try
+        {
+            var asm = typeof(TicketEmailService).Assembly;
+            var resName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith("pick-n-book-logo.png", StringComparison.OrdinalIgnoreCase));
+            if (resName != null)
+            {
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream != null)
+                {
+                    using var ms = new MemoryStream();
+                    stream.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+        }
+        catch { }
+
         return null;
     });
 
