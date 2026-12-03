@@ -11,8 +11,8 @@ public class TravelAssistantSettings
     public bool Enabled { get; set; } = false;
     public string Provider { get; set; } = "Gemini";
     public string EndpointBaseUrl { get; set; } = string.Empty;
-    public string Model { get; set; } = "gemini-2.5-flash";
-    public string FallbackModel { get; set; } = "gemini-2.5-flash-lite";
+    public string Model { get; set; } = "gemini-3.5-flash-lite";
+    public string FallbackModel { get; set; } = "gemini-flash-lite-latest";
     public string SecondaryFallbackModel { get; set; } = string.Empty;
     public string ApiKey { get; set; } = string.Empty;
 
