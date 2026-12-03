@@ -12,10 +12,13 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PickNBook.Api.Data;
+using PickNBook.Api.Extensions;
 using PickNBook.Api.Middleware;
 using PickNBook.Api.Models;
 using PickNBook.Api.Models.Config;
@@ -281,6 +284,16 @@ public class TravelAssistantPhase3P2RegressionTests
         var infoCard = Assert.IsType<HotelDetailsCardDto>(infoOk.Data);
         Assert.Equal("Lemon Tree Hitech", infoCard.HotelName);
         Assert.Contains("Free WiFi", infoCard.Facilities);
+    }
+
+    [Fact]
+    public async Task AddTravelAssistantV2_StartupOptionsValidation_SucceedsWithoutOptionsValidationException()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddTravelAssistantV2(builder.Configuration);
+        using var host = builder.Build();
+        await host.StartAsync();
+        await host.StopAsync();
     }
 
     private sealed class DelayedSpeechHttpHandler : HttpMessageHandler

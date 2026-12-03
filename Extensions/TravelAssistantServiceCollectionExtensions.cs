@@ -50,10 +50,6 @@ public static class TravelAssistantServiceCollectionExtensions
         services.AddHttpClient<ITravelAssistantSpeechProvider, TravelAssistantSpeechProvider>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
-        })
-        .AddStandardResilienceHandler(options =>
-        {
-            options.Retry.MaxRetryAttempts = 0;
         });
 
         services.AddSingleton<TravelAssistantSafetyService>();
