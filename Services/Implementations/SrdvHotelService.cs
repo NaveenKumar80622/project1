@@ -248,7 +248,7 @@ namespace PickNBook.Api.Services
             {
                 var searchUrl = $"{_settings.HotelBaseUrl.TrimEnd('/')}/Search";
                 var outboundJson = JsonSerializer.Serialize(supplierReq, new JsonSerializerOptions { WriteIndented = true });
-                _logger?.LogWarning("[SUPPLIER-DEBUG] Outbound request to {Url}:\n{Payload}", searchUrl, outboundJson);
+                _logger?.LogDebug("[SUPPLIER-DEBUG] Outbound request to {Url}:\n{Payload}", searchUrl, PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(outboundJson, 4000));
 
                 var response = await SendSrdvHotelPostAsync(searchUrl, supplierReq);
                 response.EnsureSuccessStatusCode();
@@ -431,7 +431,7 @@ namespace PickNBook.Api.Services
             try
             {
                 var outboundJson = JsonSerializer.Serialize(recheckReq);
-                _logger?.LogInformation("[SUPPLIER-DEBUG] Outbound RecheckSearch to {Url}:\n{Payload}", recheckUrl, outboundJson);
+                _logger?.LogDebug("[SUPPLIER-DEBUG] Outbound RecheckSearch to {Url}:\n{Payload}", recheckUrl, PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(outboundJson, 4000));
 
                 var response = await SendSrdvHotelPostAsync(recheckUrl, recheckReq);
                 response.EnsureSuccessStatusCode();
@@ -1157,7 +1157,7 @@ namespace PickNBook.Api.Services
             try
             {
                 var outboundJson = JsonSerializer.Serialize(supplierReq);
-                _logger?.LogInformation("[SUPPLIER-DEBUG] Outbound GetHotelInfo to {Url}:\n{Payload}", infoUrl, outboundJson);
+                _logger?.LogDebug("[SUPPLIER-DEBUG] Outbound GetHotelInfo to {Url}:\n{Payload}", infoUrl, PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(outboundJson, 4000));
 
                 var response = await _httpClient.PostAsJsonAsync(infoUrl, supplierReq);
                 response.EnsureSuccessStatusCode();
@@ -1459,7 +1459,7 @@ namespace PickNBook.Api.Services
             {
                 var roomUrl = $"{_settings.HotelBaseUrl.TrimEnd('/')}/GetHotelRoom";
                 var outboundJson = JsonSerializer.Serialize(request);
-                _logger?.LogInformation("[SUPPLIER-DEBUG] Outbound GetHotelRoom to {Url}:\n{Payload}", roomUrl, outboundJson);
+                _logger?.LogDebug("[SUPPLIER-DEBUG] Outbound GetHotelRoom to {Url}:\n{Payload}", roomUrl, PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(outboundJson, 4000));
 
                 var response = await _httpClient.PostAsJsonAsync(roomUrl, request);
                 response.EnsureSuccessStatusCode();

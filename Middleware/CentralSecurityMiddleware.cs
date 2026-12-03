@@ -209,11 +209,7 @@ namespace PickNBook.Api.Middleware
 
         private string GetClientIp(HttpContext context)
         {
-            var ip = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            if (!string.IsNullOrEmpty(ip))
-            {
-                return ip.Split(',')[0].Trim();
-            }
+            // Use only RemoteIpAddress resolved by UseForwardedHeaders() from trusted proxies
             return context.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
         }
 

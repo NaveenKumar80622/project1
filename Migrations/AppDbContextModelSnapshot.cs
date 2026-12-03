@@ -246,7 +246,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasIndex("AgentId");
 
-                    b.ToTable("AgentLedgerEntries", (string)null);
+                    b.ToTable("AgentLedgerEntries");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.AgentMarkupSetting", b =>
@@ -278,7 +278,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasIndex("AgentId");
 
-                    b.ToTable("AgentMarkupSettings", (string)null);
+                    b.ToTable("AgentMarkupSettings");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Airline", b =>
@@ -377,7 +377,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("B2BCommissionRules", (string)null);
+                    b.ToTable("B2BCommissionRules");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.BlogCategory", b =>
@@ -603,8 +603,8 @@ namespace PickNBook.Api.Migrations
 
                     b.Property<string>("BusNumber")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<string>("BusType")
                         .IsRequired()
@@ -1286,8 +1286,8 @@ namespace PickNBook.Api.Migrations
                     b.Property<string>("Pnr")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
                         .HasDefaultValue("");
 
                     b.Property<long?>("ProviderCancelId")
@@ -1317,6 +1317,10 @@ namespace PickNBook.Api.Migrations
                     b.Property<string>("SupplierCancelId")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("TaxInr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("TaxableFareInr")
                         .HasColumnType("decimal(65,30)");
@@ -1802,7 +1806,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("ExpiresAt", "Status")
                         .HasDatabaseName("idx_admin_session_expiry");
 
-                    b.ToTable("admin_sessions", (string)null);
+                    b.ToTable("admin_sessions");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.BookingCancellation", b =>
@@ -1875,8 +1879,8 @@ namespace PickNBook.Api.Migrations
 
                     b.Property<string>("RefundPreference")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<string>("RefundStatus")
                         .HasMaxLength(50)
@@ -1927,7 +1931,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("CashfreeRefundId")
                         .IsUnique();
 
-                    b.ToTable("BookingCancellations", (string)null);
+                    b.ToTable("BookingCancellations");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.BusBlockedSeatPrice", b =>
@@ -1957,6 +1961,9 @@ namespace PickNBook.Api.Migrations
                     b.Property<decimal>("GstAmount")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal>("GstTaxableAmount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal>("MarkupAmount")
                         .HasColumnType("decimal(18,2)");
 
@@ -1968,6 +1975,9 @@ namespace PickNBook.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<decimal>("Tax")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("TraceId")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1977,7 +1987,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasIndex("TraceId");
 
-                    b.ToTable("busblockedseatprices", (string)null);
+                    b.ToTable("busblockedseatprices");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.EmailHistory", b =>
@@ -2053,7 +2063,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("email_history", (string)null);
+                    b.ToTable("email_history");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.EmailReminder", b =>
@@ -2139,7 +2149,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("email_reminders", (string)null);
+                    b.ToTable("email_reminders");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.EmailTemplate", b =>
@@ -2234,7 +2244,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("email_templates", (string)null);
+                    b.ToTable("email_templates");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.FlightAirline", b =>
@@ -2314,6 +2324,9 @@ namespace PickNBook.Api.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CancellationPolicyJson")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -2327,6 +2340,9 @@ namespace PickNBook.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("LastCancellationDate")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<decimal>("MarkupAmount")
                         .HasColumnType("decimal(18,2)");
@@ -2342,13 +2358,19 @@ namespace PickNBook.Api.Migrations
                     b.Property<decimal>("Tax")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal>("TaxableAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TotalGSTAmount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("TraceId")
                         .IsRequired()
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
-                    b.ToTable("hotel_blocked_prices", (string)null);
+                    b.ToTable("hotel_blocked_prices");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.HotelInfoCache", b =>
@@ -2477,6 +2499,69 @@ namespace PickNBook.Api.Migrations
                     b.ToTable("hotel_info_caches", (string)null);
                 });
 
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.InAppNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActionUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ReferenceType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Info");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("in_app_notifications", (string)null);
+                });
+
             modelBuilder.Entity("PickNBook.Api.Models.Entities.IpAccessRule", b =>
                 {
                     b.Property<int>("Id")
@@ -2540,7 +2625,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("IpAddress", "Status")
                         .HasDatabaseName("idx_ip_status");
 
-                    b.ToTable("ip_access_rules", (string)null);
+                    b.ToTable("ip_access_rules");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.NotificationLog", b =>
@@ -2614,7 +2699,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("notification_logs", (string)null);
+                    b.ToTable("notification_logs");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.NotificationOutbox", b =>
@@ -2693,7 +2778,47 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("notification_outbox", (string)null);
+                    b.ToTable("notification_outbox");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.NotificationRecipient", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("NotificationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("RecipientRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("RecipientRole", "IsRead");
+
+                    b.HasIndex("UserId", "IsRead");
+
+                    b.ToTable("notification_recipients", (string)null);
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.NotificationTemplate", b =>
@@ -2763,7 +2888,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("notification_templates", (string)null);
+                    b.ToTable("notification_templates");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.OtpRecord", b =>
@@ -2836,7 +2961,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("Identifier", "Purpose", "IsVerified")
                         .HasDatabaseName("idx_identifier_purpose");
 
-                    b.ToTable("otp_records", (string)null);
+                    b.ToTable("otp_records");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityAccountLock", b =>
@@ -2912,7 +3037,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_account_locks", (string)null);
+                    b.ToTable("security_account_locks");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityApiRule", b =>
@@ -2985,7 +3110,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_api_rules", (string)null);
+                    b.ToTable("security_api_rules");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityAuditLog", b =>
@@ -3075,7 +3200,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("IpAddress", "CreatedAt")
                         .HasDatabaseName("idx_audit_ip");
 
-                    b.ToTable("security_audit_logs", (string)null);
+                    b.ToTable("security_audit_logs");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityAuthSetting", b =>
@@ -3117,7 +3242,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("Scope", "Category")
                         .IsUnique();
 
-                    b.ToTable("security_auth_settings", (string)null);
+                    b.ToTable("security_auth_settings");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityB2bWalletConfig", b =>
@@ -3175,7 +3300,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_b2b_wallet_config", (string)null);
+                    b.ToTable("security_b2b_wallet_config");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityCounter", b =>
@@ -3241,7 +3366,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_counters", (string)null);
+                    b.ToTable("security_counters");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityIpRule", b =>
@@ -3345,7 +3470,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_ip_rules", (string)null);
+                    b.ToTable("security_ip_rules");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityLimit", b =>
@@ -3441,7 +3566,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("Scope", "RuleKey")
                         .IsUnique();
 
-                    b.ToTable("security_limits", (string)null);
+                    b.ToTable("security_limits");
 
                     b.HasData(
                         new
@@ -4389,7 +4514,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("Status", "CreatedAt")
                         .HasDatabaseName("idx_notif_status");
 
-                    b.ToTable("security_notifications", (string)null);
+                    b.ToTable("security_notifications");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityNotificationMapping", b =>
@@ -4441,7 +4566,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("EventType")
                         .IsUnique();
 
-                    b.ToTable("security_notification_mappings", (string)null);
+                    b.ToTable("security_notification_mappings");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecuritySettings", b =>
@@ -4469,7 +4594,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_settings", (string)null);
+                    b.ToTable("security_settings");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SecurityUserRule", b =>
@@ -4555,7 +4680,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("security_user_rules", (string)null);
+                    b.ToTable("security_user_rules");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SupplierFulfillmentExecution", b =>
@@ -4645,7 +4770,249 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("system_app_lock", (string)null);
+                    b.ToTable("system_app_lock");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantAnalyticsEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ConversationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("GeminiLatencyMs")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("SessionDurationSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("SupplierLatencyMs")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Vertical")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("EventType");
+
+                    b.ToTable("travel_assistant_analytics_events", (string)null);
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LastIntent")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("LastVertical")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("OwnerKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("OwnerKey");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("travel_assistant_conversations", (string)null);
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Intent")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ToolCallsJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Vertical")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "CreatedAtUtc");
+
+                    b.ToTable("travel_assistant_messages", (string)null);
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ActiveVertical")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("Adults")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Children")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Destination")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GuestSessionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int>("Infants")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Origin")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("OwnerKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<decimal?>("PreferredBudget")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("PreferredTravelType")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("ReturnDate")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("Rooms")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SelectedResultRef")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("TravelContextJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("TravelDate")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("OwnerKey");
+
+                    b.ToTable("travel_assistant_sessions", (string)null);
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.UserPasskey", b =>
@@ -4672,8 +5039,8 @@ namespace PickNBook.Api.Migrations
                         .HasColumnType("varbinary(255)");
 
                     b.Property<string>("DeviceName")
-                        .HasMaxLength(150)
-                        .HasColumnType("varchar(150)");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<DateTime?>("LastUsedAtUtc")
                         .HasColumnType("datetime(6)");
@@ -4698,7 +5065,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("UserPasskeys", (string)null);
+                    b.ToTable("user_passkeys", (string)null);
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.UserSession", b =>
@@ -4758,7 +5125,7 @@ namespace PickNBook.Api.Migrations
                     b.HasIndex("UserId", "Status")
                         .HasDatabaseName("idx_user_status");
 
-                    b.ToTable("user_sessions", (string)null);
+                    b.ToTable("user_sessions");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.WalletTransaction", b =>
@@ -5070,7 +5437,8 @@ namespace PickNBook.Api.Migrations
 
                     b.Property<string>("RefundPreference")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<DateTime>("RequestDateUtc")
                         .HasColumnType("datetime(6)");
@@ -6443,6 +6811,51 @@ namespace PickNBook.Api.Migrations
                     b.ToTable("hotel_coupon_usages", (string)null);
                 });
 
+            modelBuilder.Entity("PickNBook.Api.Models.HotelDestinationStat", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("BookingCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CityName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("FeaturedHotelName")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ImageUrl")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("LastBookedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("LastSearchedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("SearchCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("StartingPrice")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CityName")
+                        .IsUnique();
+
+                    b.ToTable("hotel_destination_stats", (string)null);
+                });
+
             modelBuilder.Entity("PickNBook.Api.Models.HotelMarkupRule", b =>
                 {
                     b.Property<int>("Id")
@@ -6731,6 +7144,18 @@ namespace PickNBook.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TaxableAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TotalGSTAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal>("TotalPrice")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -6783,6 +7208,13 @@ namespace PickNBook.Api.Migrations
 
                     b.Property<DateOnly>("CheckOutDate")
                         .HasColumnType("date");
+
+                    b.Property<long?>("CityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CityName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<int>("Rooms")
                         .HasColumnType("int");
@@ -7528,7 +7960,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("TestimonialSettings", (string)null);
+                    b.ToTable("TestimonialSettings");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Theme", b =>
@@ -7552,7 +7984,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Themes", (string)null);
+                    b.ToTable("Themes");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.ThemeConfig", b =>
@@ -7566,7 +7998,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Key");
 
-                    b.ToTable("ThemeConfigs", (string)null);
+                    b.ToTable("ThemeConfigs");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Traveler", b =>
@@ -7687,7 +8119,7 @@ namespace PickNBook.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("UserLockouts", (string)null);
+                    b.ToTable("UserLockouts");
                 });
 
             modelBuilder.Entity("User", b =>
@@ -7948,6 +8380,24 @@ namespace PickNBook.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.NotificationRecipient", b =>
+                {
+                    b.HasOne("PickNBook.Api.Models.Entities.InAppNotification", "Notification")
+                        .WithMany("Recipients")
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Notification");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("PickNBook.Api.Models.Entities.SupplierFulfillmentExecution", b =>
                 {
                     b.HasOne("PickNBook.Api.Models.Payments.Payment", "Payment")
@@ -7957,6 +8407,28 @@ namespace PickNBook.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation", b =>
+                {
+                    b.HasOne("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantMessage", b =>
+                {
+                    b.HasOne("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.Entities.UserPasskey", b =>
@@ -8181,6 +8653,16 @@ namespace PickNBook.Api.Migrations
                     b.Navigation("Conditions");
 
                     b.Navigation("Usages");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.InAppNotification", b =>
+                {
+                    b.Navigation("Recipients");
+                });
+
+            modelBuilder.Entity("PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("PickNBook.Api.Models.FeaturedOffer", b =>

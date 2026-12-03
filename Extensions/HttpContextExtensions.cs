@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using System.Linq;
 
 namespace PickNBook.Api.Extensions
 {
@@ -9,12 +8,7 @@ namespace PickNBook.Api.Extensions
         {
             if (context == null) return "127.0.0.1";
 
-            if (context.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedIp))
-            {
-                var ip = forwardedIp.FirstOrDefault();
-                if (!string.IsNullOrWhiteSpace(ip)) return ip;
-            }
-
+            // Use only RemoteIpAddress populated by UseForwardedHeaders() from configured trusted proxies
             return context.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         }
     }

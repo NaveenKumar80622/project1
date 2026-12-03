@@ -150,6 +150,12 @@ namespace PickNBook.Api.Data
         public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();
         public DbSet<NotificationRecipient> NotificationRecipients => Set<NotificationRecipient>();
 
+        // Travel Assistant V2 Additive DbSets
+        public DbSet<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantSession> TravelAssistantSessions => Set<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantSession>();
+        public DbSet<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation> TravelAssistantConversations => Set<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation>();
+        public DbSet<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantMessage> TravelAssistantMessages => Set<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantMessage>();
+        public DbSet<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantAnalyticsEvent> TravelAssistantAnalyticsEvents => Set<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantAnalyticsEvent>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -1544,6 +1550,59 @@ namespace PickNBook.Api.Data
                     .WithMany()
                     .HasForeignKey(x => x.UserId)
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // =============================
+            // TRAVEL ASSISTANT V2 ADDITIVE CONFIG
+            // =============================
+            modelBuilder.Entity<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantSession>(entity =>
+            {
+                entity.ToTable("travel_assistant_sessions");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.Id).HasMaxLength(64).IsRequired();
+                entity.Property(x => x.OwnerKey).HasMaxLength(128).IsRequired();
+                entity.Property(x => x.PreferredBudget).HasPrecision(12, 2);
+                entity.HasIndex(x => x.OwnerKey);
+                entity.HasIndex(x => x.ExpiresAtUtc);
+            });
+
+            modelBuilder.Entity<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantConversation>(entity =>
+            {
+                entity.ToTable("travel_assistant_conversations");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.Id).HasMaxLength(64).IsRequired();
+                entity.Property(x => x.SessionId).HasMaxLength(64).IsRequired();
+                entity.Property(x => x.OwnerKey).HasMaxLength(128).IsRequired();
+                entity.HasIndex(x => x.OwnerKey);
+                entity.HasIndex(x => x.SessionId);
+                entity.HasIndex(x => x.ExpiresAtUtc);
+                entity.HasOne(x => x.Session)
+                    .WithMany()
+                    .HasForeignKey(x => x.SessionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasMany(x => x.Messages)
+                    .WithOne(x => x.Conversation)
+                    .HasForeignKey(x => x.ConversationId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantMessage>(entity =>
+            {
+                entity.ToTable("travel_assistant_messages");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.ConversationId).HasMaxLength(64).IsRequired();
+                entity.Property(x => x.Role).HasMaxLength(20).IsRequired();
+                entity.HasIndex(x => new { x.ConversationId, x.CreatedAtUtc });
+            });
+
+            modelBuilder.Entity<PickNBook.Api.Models.Entities.TravelAssistant.TravelAssistantAnalyticsEvent>(entity =>
+            {
+                entity.ToTable("travel_assistant_analytics_events");
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.EventType).HasMaxLength(64).IsRequired();
+                entity.HasIndex(x => x.EventType);
+                entity.HasIndex(x => x.CreatedAtUtc);
+                entity.HasIndex(x => x.ConversationId);
             });
         }
     }

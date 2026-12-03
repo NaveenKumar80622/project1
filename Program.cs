@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 //using Npgsql;
 using PickNBook.Api.Data;
+using PickNBook.Api.Extensions;
 using PickNBook.Api.Middleware;
 using PickNBook.Api.Models;
 using PickNBook.Api.Services;
@@ -80,16 +81,30 @@ builder.Services.Configure<PickNBook.Api.Models.Config.ChatbotSettings>(
 builder.Services.AddSingleton<IChatbotKnowledgeProvider, ChatbotKnowledgeProvider>();
 builder.Services.AddHttpClient<IChatbotService, ChatbotService>();
 
+// Isolated Travel Assistant V2 (read-only discovery, disabled by default until enabled)
+builder.Services.AddTravelAssistantV2(builder.Configuration);
+
 var chatbotPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("Chatbot:RateLimitPerMinute", 12), 3, 120);
+var travelAssistantPerMinute = Math.Clamp(builder.Configuration.GetValue<int>("TravelAssistant:RateLimitPerMinute", 20), 3, 120);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, token) =>
     {
+        var retrySeconds = 60;
+        if (context.Lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var retryAfter) &&
+            retryAfter > TimeSpan.Zero)
+        {
+            retrySeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        }
+
+        context.HttpContext.Response.Headers.RetryAfter = retrySeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         context.HttpContext.Response.ContentType = "application/json";
-        await context.HttpContext.Response.WriteAsync(
-            "{\"success\":false,\"code\":\"CHATBOT_RATE_LIMIT\",\"message\":\"You have sent too many chat messages. Please wait a moment and try again.\"}",
-            token);
+        var isV2 = context.HttpContext.Request.Path.StartsWithSegments("/api/public/travel-assistant", StringComparison.OrdinalIgnoreCase);
+        var payload = isV2
+            ? $"{{\"success\":false,\"code\":\"TRAVEL_ASSISTANT_RATE_LIMIT\",\"retryAfterSeconds\":{retrySeconds},\"message\":\"You have sent too many travel assistant requests. Please wait {retrySeconds} seconds and try again.\"}}"
+            : "{\"success\":false,\"code\":\"CHATBOT_RATE_LIMIT\",\"message\":\"You have sent too many chat messages. Please wait a moment and try again.\"}";
+        await context.HttpContext.Response.WriteAsync(payload, token);
     };
     options.AddPolicy("ChatbotPolicy", httpContext =>
     {
@@ -106,6 +121,41 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = chatbotPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+    options.AddPolicy("TravelAssistantPolicy", httpContext =>
+    {
+        var userId = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? httpContext.User?.FindFirst("sub")?.Value;
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        // Never partition by untrusted client-supplied X-Guest-Id headers.
+        // Partition authenticated users by userId and anonymous traffic by trusted RemoteIpAddress.
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"ta:user:{userId}"
+            : $"ta:ip:{ip}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = travelAssistantPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("TravelAssistantConfigPolicy", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"ta:cfg:{ip}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(60, travelAssistantPerMinute * 3),
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0
@@ -302,9 +352,28 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 // ---------------- CORS CONFIG ----------------
 
-var allowedOrigins = builder.Configuration
+var rawAllowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
     .Get<string[]>() ?? Array.Empty<string>();
+
+var allowedOrigins = rawAllowedOrigins
+    .Where(o => !string.IsNullOrWhiteSpace(o) && o.Trim() != "*")
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o =>
+    {
+        if (!Uri.TryCreate(o, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+        if (!builder.Environment.IsDevelopment() &&
+            !builder.Configuration.GetValue<bool>("Cors:AllowLocalhostInProduction", false) &&
+            (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+             uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        return true;
+    })
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
 
 builder.Services.AddCors(options =>
 {
@@ -317,9 +386,13 @@ builder.Services.AddCors(options =>
                   .AllowAnyMethod()
                   .AllowCredentials();
         }
-        else
+        else if (builder.Environment.IsDevelopment())
         {
-            policy.SetIsOriginAllowed(origin => new Uri(origin).Host == "localhost")
+            policy.SetIsOriginAllowed(origin =>
+                      Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                      (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+                      (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                       uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)))
                   .AllowAnyHeader()
                   .AllowAnyMethod();
         }
@@ -327,12 +400,26 @@ builder.Services.AddCors(options =>
 });
 
 // ---------------- JWT AUTH ----------------
+var jwtSecret = builder.Configuration["Jwt:Secret"];
+var isEfDesignTime = Microsoft.EntityFrameworkCore.EF.IsDesignTime;
+if (!isEfDesignTime &&
+    (string.IsNullOrWhiteSpace(jwtSecret) ||
+     jwtSecret.Trim().Length < 32 ||
+     jwtSecret.Contains("REPLACE_WITH", StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException(
+        "Security error: Jwt:Secret is missing, weaker than 32 characters, or still uses a placeholder value. Configure Jwt__Secret via environment variables or secret manager.");
+}
+
+var requireJwtExpiration = builder.Configuration.GetValue<bool>("Jwt:RequireExpirationTime", false);
+var effectiveJwtKey = !string.IsNullOrWhiteSpace(jwtSecret)
+    ? jwtSecret.Trim()
+    : "design-time-only-placeholder-key-not-for-runtime-signing-32";
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-
-
 })
 .AddJwtBearer(options =>
 {
@@ -340,15 +427,16 @@ builder.Services.AddAuthentication(options =>
     {
         ValidateIssuer = true,
         ValidateAudience = true,
-        ValidateLifetime = false,
-        RequireExpirationTime = false,
+        ValidateLifetime = true,
+        RequireExpirationTime = requireJwtExpiration,
+        ClockSkew = TimeSpan.FromMinutes(2),
         ValidateIssuerSigningKey = true,
 
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
         ValidAudience = builder.Configuration["Jwt:Audience"],
 
         IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Secret"]!))
+            Encoding.UTF8.GetBytes(effectiveJwtKey))
     };
 });
 
@@ -409,10 +497,33 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
-});
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 2
+};
+foreach (var proxyIp in builder.Configuration.GetSection("Network:KnownProxies").Get<string[]>() ?? Array.Empty<string>())
+{
+    if (System.Net.IPAddress.TryParse(proxyIp?.Trim(), out var parsedProxy))
+    {
+        forwardedHeadersOptions.KnownProxies.Add(parsedProxy);
+    }
+}
+foreach (var cidr in builder.Configuration.GetSection("Network:KnownNetworks").Get<string[]>() ?? Array.Empty<string>())
+{
+    var parts = cidr?.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    if (parts?.Length == 2 && System.Net.IPAddress.TryParse(parts[0].Trim(), out var netIp) && int.TryParse(parts[1].Trim(), out var prefixLen))
+    {
+        forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(netIp, prefixLen));
+    }
+}
+if (builder.Configuration.GetValue<bool>("Network:TrustPrivateProxyNetworks", false))
+{
+    forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
+    forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+    forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
+}
+app.UseForwardedHeaders(forwardedHeadersOptions);
 
 app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 app.UseMiddleware<RequestProfilingMiddleware>();
@@ -444,16 +555,19 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/Auth/send-l
 
 // ---------------- MIDDLEWARE ----------------
 
-// Enable Swagger in all environments
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// Enable Swagger in Development or only when explicitly enabled via Swagger:Enabled=true
+if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled", false))
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "PickNBook API v1");
-    c.RoutePrefix = "swagger";
-    c.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
-    c.DefaultModelsExpandDepth(-1);
-    c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "PickNBook API v1");
+        c.RoutePrefix = "swagger";
+        c.ConfigObject.AdditionalItems.Add("syntaxHighlight", false);
+        c.DefaultModelsExpandDepth(-1);
+        c.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
+    });
+}
 
 using (var initScope = app.Services.CreateScope())
 {
@@ -531,10 +645,14 @@ app.UseRateLimiter();
 
 app.MapControllers();
 
-// === ONE-TIME DB SCHEMA FIX (remove after first successful run) ===
+// === SCHEMA MANAGEMENT: EF Core migrations for Travel Assistant V2 + legacy one-time fixes ===
 using (var scope = app.Services.CreateScope())
 {
     var dbCtx = scope.ServiceProvider.GetRequiredService<PickNBook.Api.Data.AppDbContext>();
+    if (app.Configuration.GetValue<bool>("ApplyMigrations", false))
+    {
+        dbCtx.Database.Migrate();
+    }
     var alterStatements = new[]
     {
         "ALTER TABLE `place_search_stats` ADD COLUMN `CityCode` varchar(50) NULL;",

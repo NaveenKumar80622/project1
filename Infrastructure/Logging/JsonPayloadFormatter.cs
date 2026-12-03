@@ -28,13 +28,8 @@ namespace PickNBook.Api.Infrastructure.Logging
                 }
             }
 
-            // Apply truncation if exceeds maxChars limit
-            if (maxChars > 0 && formatted.Length > maxChars)
-            {
-                return formatted.Substring(0, maxChars) + $"\n...[truncated, original size: {formatted.Length} chars]";
-            }
-
-            return formatted;
+            // Always mask sensitive credentials/tokens/PII before writing to logs
+            return DataMaskingHelper.MaskPayload(formatted, maxChars);
         }
     }
 }
