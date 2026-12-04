@@ -79,6 +79,10 @@ public class StoredSupplierReferenceDto
     public string? CabinClass { get; set; }
     public string? TripType { get; set; }
     public string? DisplayTitle { get; set; }
+    public string? DepartureTime { get; set; }
+    public string? OperatorName { get; set; }
+    public string? FlightNumber { get; set; }
+    public string? HotelName { get; set; }
     public decimal Fare { get; set; }
     public List<BusPointInfoDto>? CachedBoardingPoints { get; set; }
     public List<BusPointInfoDto>? CachedDroppingPoints { get; set; }

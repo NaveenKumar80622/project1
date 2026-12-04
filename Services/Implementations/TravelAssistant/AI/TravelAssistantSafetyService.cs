@@ -166,28 +166,34 @@ public class TravelAssistantSafetyService
             var sanitizedActions = new List<TravelAssistantActionDto>();
             foreach (var action in response.Actions)
             {
-                if (action == null) continue;
-                var safeRoute = knowledge.SanitizeInternalPath(action.Route);
-                if (string.IsNullOrWhiteSpace(safeRoute)) continue;
-
-                var safeLabel = RedactSecrets(action.Label, secretsToRedact).Trim();
-                sanitizedActions.Add(new TravelAssistantActionDto
-                {
-                    Type = string.IsNullOrWhiteSpace(action.Type) ? "navigate" : action.Type.Trim(),
-                    Label = string.IsNullOrWhiteSpace(safeLabel)
-                        ? "Continue on PickNBook"
-                        : (safeLabel.Length > 80 ? safeLabel[..80] : safeLabel),
-                    Route = safeRoute,
-                    Vertical = action.Vertical,
-                    ResultRef = action.ResultRef
-                });
+                var sanitized = SanitizeSingleAction(action, knowledge, secretsToRedact);
+                if (sanitized != null) sanitizedActions.Add(sanitized);
             }
 
             response.Actions = sanitizedActions
-                .GroupBy(a => a.Route, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(a => $"{a.Type}:{a.Route}:{a.PromptText}", StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .Take(5)
                 .ToList();
+        }
+
+        if (response.Cards != null && response.Cards.Count > 0)
+        {
+            foreach (var card in response.Cards)
+            {
+                if (card == null) continue;
+                card.Title = RedactSecrets(card.Title, secretsToRedact).Trim();
+                card.Subtitle = RedactSecrets(card.Subtitle, secretsToRedact).Trim();
+                if (card.Actions != null)
+                {
+                    card.Actions = card.Actions
+                        .Select(a => SanitizeSingleAction(a, knowledge, secretsToRedact))
+                        .Where(a => a != null)
+                        .Cast<TravelAssistantActionDto>()
+                        .Take(4)
+                        .ToList();
+                }
+            }
         }
 
         if (response.QuickReplies != null)
@@ -207,5 +213,102 @@ public class TravelAssistantSafetyService
     {
         var kc = input.Normalize(NormalizationForm.FormKC);
         return ZeroWidthRegex.Replace(kc, string.Empty).Trim();
+    }
+
+    public static string NormalizeColloquialTravelQuery(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        var text = input.Trim();
+        var replacements = new (string Pattern, string Replacement)[]
+        {
+            (@"\b(nunchi|nundi|se|thoo|irundhu|inda)\b", " from "),
+            (@"\b(ki|ku|ko|tak|varaku)\b", " to "),
+            (@"\b(repu|kal|nalai|naale)\b", " tomorrow "),
+            (@"\b(eroju|aaj|indru|ivattu)\b", " today "),
+            (@"\b(ellundi|parson|naaliku)\b", " day after tomorrow "),
+            (@"\b(takkuva|sasta|kam\s*daam|kam\s*price|low\s*price|cheapest)\b", " cheapest "),
+            (@"\b(daggara|paas|aas\s*paas|pakathula|hattira)\b", " nearby "),
+            (@"\b(udayam|subah|kaalai)\b", " morning "),
+            (@"\b(rathri|raat|iravu)\b", " night "),
+            (@"\b(sayantram|shaam|maalai)\b", " evening "),
+            (@"\b(madhyanam|dopahar)\b", " afternoon "),
+            (@"\b(oka|ek)\b", " 1 "),
+            (@"\b(rendu|do)\b", " 2 ")
+        };
+
+        foreach (var (pattern, rep) in replacements)
+        {
+            text = Regex.Replace(text, pattern, rep, RegexOptions.IgnoreCase, RegexTimeout);
+        }
+
+        return Regex.Replace(text, @"\s{2,}", " ", RegexOptions.None, RegexTimeout).Trim();
+    }
+
+    private TravelAssistantActionDto? SanitizeSingleAction(
+        TravelAssistantActionDto? action,
+        ITravelAssistantKnowledgeProvider knowledge,
+        string?[] secretsToRedact)
+    {
+        if (action == null) return null;
+
+        var type = string.IsNullOrWhiteSpace(action.Type) ? "navigate" : action.Type.Trim().ToLowerInvariant();
+        var safeLabel = RedactSecrets(action.Label, secretsToRedact).Trim();
+        if (string.IsNullOrWhiteSpace(safeLabel)) safeLabel = "Continue on PickNBook";
+        if (safeLabel.Length > 80) safeLabel = safeLabel[..80];
+
+        if (type == "prompt")
+        {
+            var promptText = RedactSecrets(action.PromptText ?? action.Label, secretsToRedact).Trim();
+            if (string.IsNullOrWhiteSpace(promptText)) return null;
+            return new TravelAssistantActionDto
+            {
+                Type = "prompt",
+                Label = safeLabel,
+                Route = "/",
+                Vertical = action.Vertical,
+                ResultRef = action.ResultRef,
+                PromptText = promptText.Length > 300 ? promptText[..300] : promptText
+            };
+        }
+
+        if (type == "open_map")
+        {
+            if (!knowledge.IsSafeExternalMapUrl(action.Route)) return null;
+            return new TravelAssistantActionDto
+            {
+                Type = "open_map",
+                Label = safeLabel,
+                Route = action.Route.Trim(),
+                Vertical = action.Vertical,
+                ResultRef = action.ResultRef
+            };
+        }
+
+        if (type == "copy_coupon" || type == "apply_coupon")
+        {
+            return new TravelAssistantActionDto
+            {
+                Type = type,
+                Label = safeLabel,
+                Route = "/",
+                Vertical = action.Vertical,
+                ResultRef = action.ResultRef,
+                PromptText = RedactSecrets(action.PromptText, secretsToRedact).Trim()
+            };
+        }
+
+        var safeRoute = knowledge.SanitizeInternalPath(action.Route);
+        if (string.IsNullOrWhiteSpace(safeRoute)) return null;
+
+        return new TravelAssistantActionDto
+        {
+            Type = type,
+            Label = safeLabel,
+            Route = safeRoute,
+            Vertical = action.Vertical,
+            ResultRef = action.ResultRef,
+            PromptText = string.IsNullOrWhiteSpace(action.PromptText) ? null : RedactSecrets(action.PromptText, secretsToRedact).Trim(),
+            Payload = action.Payload
+        };
     }
 }

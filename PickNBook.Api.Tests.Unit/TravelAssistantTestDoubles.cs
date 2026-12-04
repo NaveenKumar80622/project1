@@ -646,3 +646,56 @@ internal sealed class UnconfiguredSpeechProvider : ITravelAssistantSpeechProvide
     public Task<SpeechSynthesisResult> SynthesizeAsync(string text, string? languageCode = null, CancellationToken cancellationToken = default)
         => Task.FromResult(new SpeechSynthesisResult { Success = false, ErrorCode = "SPEECH_TTS_UNAVAILABLE" });
 }
+
+internal sealed class FakeBookingHistoryService : IBookingHistoryService
+{
+    public List<BookingHistoryDto> Items { get; set; } = new();
+
+    public Task<List<BookingHistoryDto>> GetBookingHistoryAsync(string userId, string? type = null)
+    {
+        var list = Items.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(type) && !type.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            list = list.Where(b => string.Equals(b.TripType, type, StringComparison.OrdinalIgnoreCase));
+        }
+        return Task.FromResult(list.ToList());
+    }
+}
+
+internal sealed class FakeTravelAssistantPlacesService : ITravelAssistantPlacesService
+{
+    public Task<TravelAssistantNearbyPlacesResult> DiscoverNearbyPlacesAsync(
+        string? destination,
+        double? latitude,
+        double? longitude,
+        string? category,
+        int radiusKm,
+        CancellationToken cancellationToken = default)
+    {
+        var center = string.IsNullOrWhiteSpace(destination) ? "Mysore" : destination.Trim();
+        return Task.FromResult(new TravelAssistantNearbyPlacesResult
+        {
+            Success = true,
+            Provider = "FakePlaces",
+            CenterName = center,
+            CenterLatitude = latitude ?? 12.2958,
+            CenterLongitude = longitude ?? 76.6394,
+            RadiusKm = radiusKm,
+            Category = category ?? "all",
+            Places = new List<TravelAssistantPlaceItem>
+            {
+                new()
+                {
+                    Name = $"{center} Palace",
+                    Category = "Historic",
+                    DistanceKm = 1.4,
+                    DistanceLabel = "1.4 km",
+                    Description = "Famous heritage landmark",
+                    Latitude = 12.3052,
+                    Longitude = 76.6552,
+                    NavigationUrl = "https://www.google.com/maps/dir/?api=1&destination=12.3052,76.6552"
+                }
+            }
+        });
+    }
+}

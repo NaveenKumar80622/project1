@@ -7,6 +7,7 @@ using Microsoft.Extensions.Http.Resilience;
 using PickNBook.Api.Models.Config;
 using PickNBook.Api.Services.Implementations.TravelAssistant;
 using PickNBook.Api.Services.Implementations.TravelAssistant.AI;
+using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Booking;
 using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Bus;
 using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Discovery;
 using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Flight;
@@ -52,10 +53,16 @@ public static class TravelAssistantServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(20);
         });
 
+        services.AddHttpClient(TravelAssistantPlacesService.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(8);
+        });
+
         services.AddSingleton<TravelAssistantSafetyService>();
         services.AddSingleton<ITravelAssistantGuestIdentityService, TravelAssistantGuestIdentityService>();
         services.AddSingleton<ITravelAssistantKnowledgeProvider, TravelAssistantKnowledgeProvider>();
 
+        services.AddScoped<ITravelAssistantPlacesService, TravelAssistantPlacesService>();
         services.AddScoped<IGeminiTravelAssistantClient, GeminiTravelAssistantClient>();
         services.AddScoped<ITravelAssistantSessionService, TravelAssistantSessionService>();
         services.AddScoped<ITravelAssistantAnalyticsService, TravelAssistantAnalyticsService>();
@@ -77,11 +84,17 @@ public static class TravelAssistantServiceCollectionExtensions
         services.AddScoped<ITravelAssistantTool, GetHotelRoomsTool>();
         services.AddScoped<ITravelAssistantTool, RecheckHotelAvailabilityReadOnlyTool>();
 
-        // Strictly read-only Discovery, Comparison, FAQ & Navigation tools
+        // Strictly read-only Discovery, Comparison, Coupons, Bookings, Nearby & FAQ/Navigation tools
         services.AddScoped<ITravelAssistantTool, CompareTravelOptionsTool>();
         services.AddScoped<ITravelAssistantTool, FilterStoredResultsTool>();
         services.AddScoped<ITravelAssistantTool, SearchTravelFaqTool>();
         services.AddScoped<ITravelAssistantTool, BuildTravelNavigationTool>();
+        services.AddScoped<ITravelAssistantTool, GetOffersAndCouponsTool>();
+        services.AddScoped<ITravelAssistantTool, ValidateCouponTool>();
+        services.AddScoped<ITravelAssistantTool, GetMyBookingsTool>();
+        services.AddScoped<ITravelAssistantTool, CheckRefundStatusTool>();
+        services.AddScoped<ITravelAssistantTool, FindNearbyPlacesTool>();
+        services.AddScoped<ITravelAssistantTool, PlanTripItineraryTool>();
 
         services.AddScoped<TravelAssistantFunctionRegistry>();
         services.AddScoped<ITravelAssistantOrchestrator, TravelAssistantOrchestrator>();

@@ -312,6 +312,7 @@ public class SearchHotelsTool : ITravelAssistantTool
                 Adults = adults,
                 Children = children,
                 Rooms = rooms,
+                HotelName = h.HotelName,
                 DisplayTitle = h.HotelName,
                 Fare = card.Price
             };
@@ -402,7 +403,7 @@ public class SearchHotelsTool : ITravelAssistantTool
             var refId = $"htl_{i + 1}";
             var (card, refDto) = sorted[i];
             card.ResultRef = refId;
-            card.NavigationRoute = BuildHotelRoute(cityName, cityId, checkInIso, checkOutIso, rooms, adults, children, refId);
+            card.NavigationRoute = BuildHotelRoute(cityName, cityId, checkInIso, checkOutIso, rooms, adults, children, refId, refDto.HotelCode ?? refDto.ResultIndex, refDto.HotelName);
             refDto.ResultRef = refId;
 
             session.TravelContext.ResultReferences[refId] = refDto;
@@ -537,10 +538,12 @@ public class SearchHotelsTool : ITravelAssistantTool
         return list;
     }
 
-    private static string BuildHotelRoute(string city, long cityId, string checkIn, string checkOut, int rooms, int adults, int children, string? refId = null)
+    private static string BuildHotelRoute(string city, long cityId, string checkIn, string checkOut, int rooms, int adults, int children, string? refId = null, string? selectHotelKey = null, string? selectHotelName = null)
     {
-        var q = $"destination={Uri.EscapeDataString(city)}&cityId={cityId}&checkInDate={checkIn}&checkOutDate={checkOut}&rooms={rooms}&adults={adults}&children={children}";
+        var q = $"destination={Uri.EscapeDataString(city)}&cityId={cityId}&internalCityId={cityId}&checkInDate={checkIn}&checkOutDate={checkOut}&rooms={rooms}&adults={adults}&children={children}";
         if (!string.IsNullOrWhiteSpace(refId)) q += $"&selectionRef={Uri.EscapeDataString(refId)}";
+        if (!string.IsNullOrWhiteSpace(selectHotelKey)) q += $"&selectHotel={Uri.EscapeDataString(selectHotelKey)}";
+        if (!string.IsNullOrWhiteSpace(selectHotelName)) q += $"&selectHotelName={Uri.EscapeDataString(selectHotelName)}";
         return $"/search/hotels?{q}";
     }
 

@@ -125,7 +125,15 @@ public class BuildTravelNavigationTool : ITravelAssistantTool
                 if (!string.IsNullOrWhiteSpace(dstId)) parts.Add($"destinationId={Uri.EscapeDataString(dstId)}");
                 if (!string.IsNullOrWhiteSpace(travelDate)) parts.Add($"departureDate={Uri.EscapeDataString(travelDate)}");
                 parts.Add("tripType=oneway");
-                if (!string.IsNullOrWhiteSpace(storedRef?.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                if (storedRef != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(storedRef.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                    var selectBusKey = !string.IsNullOrWhiteSpace(storedRef.ResultIndex) ? storedRef.ResultIndex : storedRef.OperatorName;
+                    if (!string.IsNullOrWhiteSpace(selectBusKey)) parts.Add($"selectBus={Uri.EscapeDataString(selectBusKey)}");
+                    var opName = storedRef.OperatorName ?? storedRef.DisplayTitle;
+                    if (!string.IsNullOrWhiteSpace(opName)) parts.Add($"selectBusName={Uri.EscapeDataString(opName)}");
+                    if (!string.IsNullOrWhiteSpace(storedRef.DepartureTime)) parts.Add($"selectBusDep={Uri.EscapeDataString(storedRef.DepartureTime)}");
+                }
 
                 var label = storedRef != null && !string.IsNullOrWhiteSpace(storedRef.DisplayTitle)
                     ? $"Continue with {storedRef.DisplayTitle} on PickNBook"
@@ -161,7 +169,14 @@ public class BuildTravelNavigationTool : ITravelAssistantTool
                 if (!string.IsNullOrWhiteSpace(dstIata)) parts.Add($"toCode={Uri.EscapeDataString(dstIata)}");
                 if (!string.IsNullOrWhiteSpace(travelDate)) parts.Add($"departureDate={Uri.EscapeDataString(travelDate)}");
                 if (isRoundTrip && !string.IsNullOrWhiteSpace(returnDate)) parts.Add($"returnDate={Uri.EscapeDataString(returnDate)}");
-                if (!string.IsNullOrWhiteSpace(storedRef?.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                if (storedRef != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(storedRef.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                    var selectFltKey = !string.IsNullOrWhiteSpace(storedRef.ResultIndex) ? storedRef.ResultIndex : storedRef.FlightNumber;
+                    if (!string.IsNullOrWhiteSpace(selectFltKey)) parts.Add($"selectFlight={Uri.EscapeDataString(selectFltKey)}");
+                    if (!string.IsNullOrWhiteSpace(storedRef.FlightNumber)) parts.Add($"selectFlightNo={Uri.EscapeDataString(storedRef.FlightNumber)}");
+                    if (!string.IsNullOrWhiteSpace(storedRef.DepartureTime)) parts.Add($"selectFlightDep={Uri.EscapeDataString(storedRef.DepartureTime)}");
+                }
 
                 var label = storedRef != null && !string.IsNullOrWhiteSpace(storedRef.DisplayTitle)
                     ? $"Continue with {storedRef.DisplayTitle} on PickNBook"
@@ -185,11 +200,22 @@ public class BuildTravelNavigationTool : ITravelAssistantTool
                     $"adults={adults}",
                     $"children={children}"
                 };
-                if (!string.IsNullOrWhiteSpace(storedRef?.CityId ?? session.TravelContext.LastHotelCityId))
-                    parts.Add($"cityId={Uri.EscapeDataString(storedRef?.CityId ?? session.TravelContext.LastHotelCityId!)}");
+                var hotelCityId = storedRef?.CityId ?? session.TravelContext.LastHotelCityId;
+                if (!string.IsNullOrWhiteSpace(hotelCityId))
+                {
+                    parts.Add($"cityId={Uri.EscapeDataString(hotelCityId)}");
+                    parts.Add($"internalCityId={Uri.EscapeDataString(hotelCityId)}");
+                }
                 if (!string.IsNullOrWhiteSpace(travelDate)) parts.Add($"checkInDate={Uri.EscapeDataString(travelDate)}");
                 if (!string.IsNullOrWhiteSpace(returnDate)) parts.Add($"checkOutDate={Uri.EscapeDataString(returnDate)}");
-                if (!string.IsNullOrWhiteSpace(storedRef?.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                if (storedRef != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(storedRef.ResultRef)) parts.Add($"selectionRef={Uri.EscapeDataString(storedRef.ResultRef)}");
+                    var selectHotelKey = !string.IsNullOrWhiteSpace(storedRef.HotelCode) ? storedRef.HotelCode : storedRef.ResultIndex;
+                    if (!string.IsNullOrWhiteSpace(selectHotelKey)) parts.Add($"selectHotel={Uri.EscapeDataString(selectHotelKey)}");
+                    var hName = storedRef.HotelName ?? storedRef.DisplayTitle;
+                    if (!string.IsNullOrWhiteSpace(hName)) parts.Add($"selectHotelName={Uri.EscapeDataString(hName)}");
+                }
 
                 var label = storedRef != null && !string.IsNullOrWhiteSpace(storedRef.DisplayTitle)
                     ? $"View {storedRef.DisplayTitle} on PickNBook"
@@ -209,6 +235,14 @@ public class BuildTravelNavigationTool : ITravelAssistantTool
                 return ("/contact-us", "Contact Customer Support", "support");
             case "my_bookings":
                 return ("/dashboard", "Go to My Bookings", "navigate");
+            case "bus_bookings":
+                return ("/dashboard/bus-bookings", "View Bus Bookings", "navigate");
+            case "flight_bookings":
+                return ("/dashboard/flight-bookings", "View Flight Bookings", "navigate");
+            case "hotel_bookings":
+                return ("/dashboard/hotel-bookings", "View Hotel Bookings", "navigate");
+            case "login":
+                return ("/login?returnTo=/ask-ai", "Sign In to PickNBook", "navigate");
             default:
                 return ("/", "Go to PickNBook Home", "navigate");
         }

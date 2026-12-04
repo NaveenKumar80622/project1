@@ -38,4 +38,5 @@ public class TravelAssistantSettings
     public string SpeechProvider { get; set; } = string.Empty;
     public string SpeechApiKey { get; set; } = string.Empty;
     public string SpeechRegion { get; set; } = string.Empty;
+    public string GooglePlacesApiKey { get; set; } = string.Empty;
 }

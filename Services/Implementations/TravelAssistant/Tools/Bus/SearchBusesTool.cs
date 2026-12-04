@@ -306,6 +306,8 @@ public class SearchBusesTool : ITravelAssistantTool
                     OriginId = fromResolution.CityId.ToString(CultureInfo.InvariantCulture),
                     DestinationId = toResolution.CityId.ToString(CultureInfo.InvariantCulture),
                     TravelDate = journeyDateIso,
+                    DepartureTime = depStr,
+                    OperatorName = operatorName,
                     DisplayTitle = operatorName,
                     Fare = card.Fare
                 };
@@ -354,7 +356,10 @@ public class SearchBusesTool : ITravelAssistantTool
             var refId = $"bus_{i + 1}";
             var (card, refDto) = filtered[i];
             card.ResultRef = refId;
-            card.NavigationRoute = BuildBusSearchRoute(fromResolution.CityName, fromResolution.CityId, toResolution.CityName, toResolution.CityId, journeyDateIso, refId);
+            card.NavigationRoute = BuildBusSearchRoute(
+                fromResolution.CityName, fromResolution.CityId,
+                toResolution.CityName, toResolution.CityId,
+                journeyDateIso, refId, refDto.ResultIndex, refDto.OperatorName, refDto.DepartureTime);
             refDto.ResultRef = refId;
 
             session.TravelContext.ResultReferences[refId] = refDto;
@@ -580,10 +585,22 @@ public class SearchBusesTool : ITravelAssistantTool
         return busNode["CancellationPolicy"]?.ToString();
     }
 
-    private static string BuildBusSearchRoute(string fromName, long fromId, string toName, long toId, string dateIso, string? refId = null)
+    private static string BuildBusSearchRoute(
+        string fromName,
+        long fromId,
+        string toName,
+        long toId,
+        string dateIso,
+        string? refId = null,
+        string? selectBusKey = null,
+        string? selectBusName = null,
+        string? selectBusDep = null)
     {
         var q = $"source={Uri.EscapeDataString(fromName)}&sourceId={fromId}&destination={Uri.EscapeDataString(toName)}&destinationId={toId}&departureDate={dateIso}&tripType=oneway";
         if (!string.IsNullOrWhiteSpace(refId)) q += $"&selectionRef={Uri.EscapeDataString(refId)}";
+        if (!string.IsNullOrWhiteSpace(selectBusKey)) q += $"&selectBus={Uri.EscapeDataString(selectBusKey)}";
+        if (!string.IsNullOrWhiteSpace(selectBusName)) q += $"&selectBusName={Uri.EscapeDataString(selectBusName)}";
+        if (!string.IsNullOrWhiteSpace(selectBusDep)) q += $"&selectBusDep={Uri.EscapeDataString(selectBusDep)}";
         return $"/search/buses?{q}";
     }
 

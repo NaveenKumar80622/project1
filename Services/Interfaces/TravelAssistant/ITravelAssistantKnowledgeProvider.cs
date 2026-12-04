@@ -18,11 +18,14 @@ public interface ITravelAssistantKnowledgeProvider
         DateOnly todayIst,
         TravelAssistantSessionDto session,
         string? currentPath,
-        string? activeVerticalHint);
+        string? activeVerticalHint,
+        bool isVoiceInput = false);
 
     IReadOnlyList<string> GetStarterPrompts(string? language = null);
 
     string? SanitizeInternalPath(string? rawPath);
+
+    bool IsSafeExternalMapUrl(string? rawUrl);
 
     IReadOnlyList<TravelAssistantFaqItemDto> SearchFaqs(string query, string? vertical = null, int maxResults = 3);
 

@@ -16,10 +16,20 @@ public class TravelAssistantToolExecutionResult
     public string ResultType { get; set; } = "none";
     public int SupplierLatencyMs { get; set; }
     public object Data { get; set; } = System.Array.Empty<object>();
+    public List<TravelAssistantStructuredCardDto> Cards { get; set; } = new();
     public List<TravelAssistantActionDto> Actions { get; set; } = new();
     public List<string> QuickReplies { get; set; } = new();
     public string SummaryForModel { get; set; } = string.Empty;
     public object? StructuredPayloadForModel { get; set; }
+
+    public static TravelAssistantToolExecutionResult Fail(string errorCode, string message, string vertical = "general") => new()
+    {
+        Success = false,
+        ErrorCode = errorCode,
+        Vertical = vertical,
+        ResultType = "error",
+        SummaryForModel = message
+    };
 }
 
 public interface ITravelAssistantTool

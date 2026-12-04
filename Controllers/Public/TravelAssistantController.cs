@@ -167,6 +167,67 @@ public class TravelAssistantController : ControllerBase
         return Ok(new { success = true });
     }
 
+    [HttpPost("nearby-places")]
+    [EnableRateLimiting("TravelAssistantPolicy")]
+    [RequestSizeLimit(16384)]
+    public async Task<IActionResult> NearbyPlaces(
+        [FromBody] NearbyPlacesApiRequest? request,
+        [FromServices] ITravelAssistantPlacesService placesService,
+        CancellationToken cancellationToken)
+    {
+        if (IsPrivilegedPortalRole())
+        {
+            return StatusCode(403, new { success = false, code = "USER_PORTAL_ONLY" });
+        }
+
+        if (request == null || (string.IsNullOrWhiteSpace(request.Destination) && (!request.Latitude.HasValue || !request.Longitude.HasValue)))
+        {
+            return BadRequest(new { success = false, code = "LOCATION_REQUIRED", message = "Provide destination or latitude/longitude." });
+        }
+
+        var res = await placesService.DiscoverNearbyPlacesAsync(
+            request.Destination,
+            request.Latitude,
+            request.Longitude,
+            request.Category,
+            request.RadiusKm ?? 10,
+            cancellationToken);
+
+        return Ok(res);
+    }
+
+    [HttpPost("validate-coupon")]
+    [EnableRateLimiting("TravelAssistantPolicy")]
+    [RequestSizeLimit(8192)]
+    public async Task<IActionResult> ValidateCoupon(
+        [FromBody] System.Text.Json.JsonElement payload,
+        [FromServices] System.Collections.Generic.IEnumerable<PickNBook.Api.Services.Interfaces.TravelAssistant.ITravelAssistantTool> tools,
+        CancellationToken cancellationToken)
+    {
+        if (IsPrivilegedPortalRole())
+        {
+            return StatusCode(403, new { success = false, code = "USER_PORTAL_ONLY" });
+        }
+
+        var tool = System.Linq.Enumerable.FirstOrDefault(tools, t => t.Name == "validate_coupon");
+        if (tool == null)
+        {
+            return NotFound(new { success = false, message = "Coupon validation tool unavailable." });
+        }
+
+        var res = await tool.ExecuteAsync(payload, new PickNBook.Api.Models.DTOs.TravelAssistant.TravelAssistantSessionDto(), cancellationToken);
+        return Ok(new { success = res.Success, data = res.Data, message = res.SummaryForModel });
+    }
+
+    public sealed class NearbyPlacesApiRequest
+    {
+        public string? Destination { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public string? Category { get; set; }
+        public int? RadiusKm { get; set; }
+    }
+
     private (string OwnerKey, int? UserId, string? GuestId) ResolveOwnerIdentity()
     {
         if (User?.Identity?.IsAuthenticated == true)

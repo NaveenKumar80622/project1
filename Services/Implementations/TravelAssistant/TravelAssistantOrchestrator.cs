@@ -59,7 +59,8 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
             todayIst,
             session,
             request.CurrentPath,
-            request.ActiveVertical);
+            request.ActiveVertical,
+            request.IsVoiceInput);
 
         var contents = BuildConversationContents(request, session);
         var declarations = _registry.BuildGeminiFunctionDeclarations();
@@ -73,6 +74,7 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
 
         TravelAssistantToolExecutionResult? primaryToolResult = null;
         var collectedActions = new List<TravelAssistantActionDto>();
+        var collectedCards = new List<TravelAssistantStructuredCardDto>();
         var collectedQuickReplies = new List<string>();
         string? finalReply = null;
         string resolvedIntent = "general";
@@ -157,6 +159,7 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
                         }
                     }
                     if (toolExec.Actions.Count > 0) collectedActions.AddRange(toolExec.Actions);
+                    if (toolExec.Cards != null && toolExec.Cards.Count > 0) collectedCards.AddRange(toolExec.Cards);
                     if (toolExec.QuickReplies.Count > 0) collectedQuickReplies = toolExec.QuickReplies;
                     if (resolvedIntent == "general" || !IsSecondaryIntent(fc.Name))
                     {
@@ -223,6 +226,10 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
             ? "Live fares, seat availability, and supplier policies are verified read-only. Complete your booking on Pick&Book's official checkout page."
             : (resolvedIntent == "faq" ? "General policy overview only; exact cancellation charges depend on the selected operator, airline, or hotel fare rules." : null);
 
+        var finalCards = collectedCards.Count > 0
+            ? collectedCards.Take(10).ToList()
+            : BuildFallbackStructuredCards(primaryToolResult);
+
         return new TravelAssistantResponseDto
         {
             Success = true,
@@ -234,6 +241,7 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
             Language = session.PreferredLanguage,
             ResultType = primaryToolResult?.ResultType ?? "none",
             Data = primaryToolResult?.Data ?? Array.Empty<object>(),
+            Cards = finalCards,
             Actions = collectedActions,
             QuickReplies = collectedQuickReplies,
             Disclaimer = disclaimer,
@@ -271,7 +279,10 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
             }
         }
 
-        var userText = request.Message.Trim();
+        var normalizedQuery = TravelAssistantSafetyService.NormalizeColloquialTravelQuery(request.Message);
+        var userText = string.IsNullOrWhiteSpace(normalizedQuery)
+            ? request.Message.Trim()
+            : normalizedQuery;
         if (!string.IsNullOrWhiteSpace(request.SelectedResultRef))
         {
             userText += $"\n[Selected result reference: {request.SelectedResultRef.Trim()}]";
@@ -309,6 +320,173 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
     private static bool IsSecondaryIntent(string toolName) =>
         toolName is "build_travel_navigation" or "search_travel_faq";
 
+    private static List<TravelAssistantStructuredCardDto> BuildFallbackStructuredCards(TravelAssistantToolExecutionResult? result)
+    {
+        var cards = new List<TravelAssistantStructuredCardDto>();
+        if (result == null) return cards;
+
+        switch (result.ResultType)
+        {
+            case "busSearchResults" when result.Data is IEnumerable<BusSearchCardDto> buses:
+                foreach (var b in buses.Take(6))
+                {
+                    cards.Add(new TravelAssistantStructuredCardDto
+                    {
+                        CardType = "bus_result",
+                        Title = b.OperatorName,
+                        Subtitle = b.BusType,
+                        Data = new
+                        {
+                            resultRef = b.ResultRef,
+                            operatorName = b.OperatorName,
+                            busType = b.BusType,
+                            origin = b.Origin,
+                            destination = b.Destination,
+                            travelDate = b.TravelDate,
+                            departureTime = b.DepartureTime,
+                            arrivalTime = b.ArrivalTime,
+                            duration = b.Duration,
+                            fareInr = b.Fare,
+                            availableSeats = b.AvailableSeats,
+                            boardingPointsCount = b.BoardingPointsPreview?.Count ?? 0,
+                            droppingPointsCount = b.DroppingPointsPreview?.Count ?? 0
+                        },
+                        Actions = new List<TravelAssistantActionDto>
+                        {
+                            new()
+                            {
+                                Type = "navigate",
+                                Label = "Select Seat",
+                                Route = b.NavigationRoute,
+                                Vertical = "bus",
+                                ResultRef = b.ResultRef
+                            },
+                            new()
+                            {
+                                Type = "prompt",
+                                Label = "View Points & Policy",
+                                PromptText = $"Show boarding points and seat layout for {b.ResultRef}"
+                            }
+                        }
+                    });
+                }
+                break;
+
+            case "flightSearchResults" when result.Data is IEnumerable<FlightSearchCardDto> flights:
+                foreach (var f in flights.Take(6))
+                {
+                    var stopsLabel = f.Stops == 0 ? "Non-stop" : (f.Stops == 1 ? "1 Stop" : $"{f.Stops} Stops");
+                    cards.Add(new TravelAssistantStructuredCardDto
+                    {
+                        CardType = "flight_result",
+                        Title = f.Airline,
+                        Subtitle = $"{f.FlightNumber} · {stopsLabel}",
+                        Data = new
+                        {
+                            resultRef = f.ResultRef,
+                            airline = f.Airline,
+                            flightNumber = f.FlightNumber,
+                            stopsLabel,
+                            origin = f.Origin,
+                            destination = f.Destination,
+                            departureTime = f.DepartureTime,
+                            arrivalTime = f.ArrivalTime,
+                            durationLabel = f.Duration,
+                            baggage = !string.IsNullOrWhiteSpace(f.CheckInBaggage) ? f.CheckInBaggage : "Standard",
+                            fareInr = f.Fare,
+                            availableSeats = f.AvailableSeats
+                        },
+                        Actions = new List<TravelAssistantActionDto>
+                        {
+                            new()
+                            {
+                                Type = "navigate",
+                                Label = "Select Flight",
+                                Route = f.NavigationRoute,
+                                Vertical = "flight",
+                                ResultRef = f.ResultRef
+                            },
+                            new()
+                            {
+                                Type = "prompt",
+                                Label = "Fare Rules & Quote",
+                                PromptText = $"Check live fare rules and baggage for {f.ResultRef}"
+                            }
+                        }
+                    });
+                }
+                break;
+
+            case "hotelSearchResults" when result.Data is IEnumerable<HotelSearchCardDto> hotels:
+                foreach (var h in hotels.Take(6))
+                {
+                    cards.Add(new TravelAssistantStructuredCardDto
+                    {
+                        CardType = "hotel_result",
+                        Title = h.HotelName,
+                        Subtitle = $"{h.StarRating?.ToString("0.#") ?? "-"}★ · {h.Location}",
+                        Data = new
+                        {
+                            resultRef = h.ResultRef,
+                            hotelName = h.HotelName,
+                            rating = h.StarRating,
+                            location = !string.IsNullOrWhiteSpace(h.Location) ? h.Location : h.City,
+                            roomCategory = h.RoomCategorySummary ?? "Standard Room",
+                            policy = h.FreeCancellation == true ? "Free cancellation available" : (h.CancellationPolicySummary ?? "See policy"),
+                            priceInr = h.Price,
+                            perNightInr = h.PricePerNight ?? h.Price,
+                            imageUrl = h.ImageUrl,
+                            amenities = h.AmenitiesPreview ?? new List<string>()
+                        },
+                        Actions = new List<TravelAssistantActionDto>
+                        {
+                            new()
+                            {
+                                Type = "navigate",
+                                Label = "View Rooms",
+                                Route = h.NavigationRoute,
+                                Vertical = "hotel",
+                                ResultRef = h.ResultRef
+                            },
+                            new()
+                            {
+                                Type = "prompt",
+                                Label = "Hotel Details",
+                                PromptText = $"Show room options and amenities for {h.ResultRef}"
+                            }
+                        }
+                    });
+                }
+                break;
+
+            case "navigation" when result.Actions != null && result.Actions.Count > 0:
+                cards.Add(new TravelAssistantStructuredCardDto
+                {
+                    CardType = "search_link",
+                    Title = "Open Pick&Book Page",
+                    Subtitle = result.SummaryForModel,
+                    Actions = result.Actions.Take(2).ToList()
+                });
+                break;
+
+            case "faq" when !string.IsNullOrWhiteSpace(result.SummaryForModel):
+                cards.Add(new TravelAssistantStructuredCardDto
+                {
+                    CardType = "faq_answer",
+                    Title = "Pick&Book Support & Policy",
+                    Subtitle = "Verified travel help",
+                    Data = new
+                    {
+                        question = "Policy Information",
+                        answer = result.SummaryForModel
+                    }
+                });
+                break;
+        }
+
+        return cards;
+    }
+
     private static string CanonicalizeJson(JsonElement el)
     {
         try
@@ -340,6 +518,12 @@ public class TravelAssistantOrchestrator : ITravelAssistantOrchestrator
         "get_bus_details" or "get_bus_seat_layout" or "get_flight_fare_quote" or "get_flight_fare_rules" or "get_flight_seat_map" or "get_hotel_info" or "get_hotel_rooms" => "details",
         "build_travel_navigation" => "navigate",
         "search_travel_faq" => "faq",
+        "get_offers_and_coupons" => "offers",
+        "validate_coupon" => "coupon",
+        "get_my_bookings" => "bookings",
+        "check_refund_status" => "refund",
+        "find_nearby_places" => "nearby",
+        "plan_trip_itinerary" => "itinerary",
         _ => "general"
     };
 

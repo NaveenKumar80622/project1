@@ -9,9 +9,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PickNBook.Api.Controllers.Public;
+using PickNBook.Api.Models;
+using PickNBook.Api.Models.DTOs;
 using PickNBook.Api.Models.DTOs.TravelAssistant;
+using PickNBook.Api.Models.Entities;
 using PickNBook.Api.Services.Implementations.TravelAssistant;
 using PickNBook.Api.Services.Implementations.TravelAssistant.AI;
+using PickNBook.Api.Services.Implementations.TravelAssistant.Tools;
+using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Booking;
 using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Discovery;
 using PickNBook.Api.Services.Implementations.TravelAssistant.Tools.Navigation;
 using PickNBook.Api.Services.Interfaces;
@@ -315,5 +320,138 @@ public class TravelAssistantPhase4And5SecurityTests
         var masked = PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(hugeJson, 10000);
         Assert.Contains("***MASKED***", masked, StringComparison.Ordinal);
         Assert.Contains("TRUNCATED", masked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AskAiPortedFeatures_CouponsBookingsRefundsMapsAndMultilingualNormalization_WorkSecurely()
+    {
+        var (db, provider, _) = await TravelAssistantTestHelper.CreateTestEnvironmentAsync();
+        await using var _ = provider;
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+        db.BusCoupons.Add(new BusCoupon
+        {
+            CouponCode = "BUS100",
+            Title = "Save Rs 100",
+            CouponType = "Fixed",
+            Value = 100m,
+            MinBookingAmount = 500m,
+            StartDate = today.AddDays(-1),
+            ExpiryDate = today.AddDays(30),
+            Status = "Active"
+        });
+        db.BookingCancellations.Add(new BookingCancellation
+        {
+            BookingReference = "PNBBUS998",
+            BookingType = "Bus",
+            PaymentId = 10,
+            UserId = "42",
+            CustomerRefundAmount = 850m,
+            SupplierCancellationCharge = 150m,
+            RefundStatus = "Processed",
+            Status = "Refunded",
+            CashfreeRefundId = "CF_REF_998"
+        });
+        await db.SaveChangesAsync();
+
+        // 1. Offers & Coupon Validation tools
+        var offersTool = new GetOffersAndCouponsTool(db);
+        using var offersArgs = JsonDocument.Parse("""{"bookingType":"bus","bookingAmount":1200}""");
+        var offersRes = await offersTool.ExecuteAsync(offersArgs.RootElement, new TravelAssistantSessionDto());
+        Assert.True(offersRes.Success);
+        Assert.Single(offersRes.Cards);
+        Assert.Equal("offer_coupon", offersRes.Cards[0].CardType);
+
+        var validateTool = new ValidateCouponTool(db);
+        using var valArgs = JsonDocument.Parse("""{"couponCode":"BUS100","serviceType":"bus","totalAmount":1200}""");
+        var valRes = await validateTool.ExecuteAsync(valArgs.RootElement, new TravelAssistantSessionDto());
+        Assert.True(valRes.Success);
+        Assert.Contains("100", valRes.SummaryForModel);
+
+        // 2. Bookings tool: guest prompt to login vs authenticated non-PII bookings
+        var historyFake = new FakeBookingHistoryService
+        {
+            Items = new List<BookingHistoryDto>
+            {
+                new()
+                {
+                    BookingId = 7,
+                    BookingReference = "PNBBUS777",
+                    TripType = "Bus",
+                    From = "Hyderabad",
+                    To = "Bengaluru",
+                    Date = "2026-12-10",
+                    Time = "21:30",
+                    Status = "Confirmed",
+                    Note = "Orange Travels",
+                    OriginalDate = DateTime.UtcNow.AddDays(5)
+                }
+            }
+        };
+        var bookingsTool = new GetMyBookingsTool(historyFake);
+        using var emptyArgs = JsonDocument.Parse("{}");
+        var guestBookings = await bookingsTool.ExecuteAsync(emptyArgs.RootElement, new TravelAssistantSessionDto { UserId = null });
+        Assert.Equal("authRequired", guestBookings.ResultType);
+        Assert.Equal("support_escalation", guestBookings.Cards[0].CardType);
+
+        var userBookings = await bookingsTool.ExecuteAsync(emptyArgs.RootElement, new TravelAssistantSessionDto { UserId = 42 });
+        Assert.Equal("bookingHistory", userBookings.ResultType);
+        Assert.Equal("booking_history", userBookings.Cards[0].CardType);
+        Assert.Contains("PNBBUS777", userBookings.SummaryForModel);
+        Assert.DoesNotContain("@", userBookings.SummaryForModel);
+
+        // 3. Refund status tool
+        var refundTool = new CheckRefundStatusTool(db);
+        using var refArgs = JsonDocument.Parse("""{"bookingReference":"PNBBUS998"}""");
+        var refundRes = await refundTool.ExecuteAsync(refArgs.RootElement, new TravelAssistantSessionDto { UserId = 42 });
+        Assert.True(refundRes.Success);
+        Assert.Equal("refund_status", refundRes.Cards[0].CardType);
+        Assert.Contains("850", refundRes.SummaryForModel);
+
+        // 4. Nearby Places & Itinerary + Google Maps URL safety guard
+        var fakePlaces = new FakeTravelAssistantPlacesService();
+        var nearbyTool = new FindNearbyPlacesTool(fakePlaces);
+        using var nearArgs = JsonDocument.Parse("""{"destination":"Mysore","radiusKm":10}""");
+        var nearRes = await nearbyTool.ExecuteAsync(nearArgs.RootElement, new TravelAssistantSessionDto());
+        Assert.True(nearRes.Success);
+        Assert.Equal("nearby_place", nearRes.Cards[0].CardType);
+
+        var itinTool = new PlanTripItineraryTool(fakePlaces);
+        using var itinArgs = JsonDocument.Parse("""{"destination":"Mysore","days":2,"budgetInr":15000}""");
+        var itinRes = await itinTool.ExecuteAsync(itinArgs.RootElement, new TravelAssistantSessionDto());
+        Assert.True(itinRes.Success);
+        Assert.Equal("itinerary", itinRes.Cards[0].CardType);
+
+        var knowledge = new TravelAssistantKnowledgeProvider();
+        Assert.True(knowledge.IsSafeExternalMapUrl("https://www.google.com/maps/dir/?api=1&destination=12.30,76.65"));
+        Assert.False(knowledge.IsSafeExternalMapUrl("https://evil.example.com/maps"));
+
+        var safety = new TravelAssistantSafetyService();
+        var unsafeCards = new TravelAssistantResponseDto
+        {
+            Reply = "Nearby place",
+            Cards = new List<TravelAssistantStructuredCardDto>
+            {
+                new()
+                {
+                    CardType = "nearby_place",
+                    Title = "Palace",
+                    Actions = new List<TravelAssistantActionDto>
+                    {
+                        new() { Type = "open_map", Label = "Safe Map", Route = "https://www.google.com/maps/dir/?api=1&destination=12.3,76.6" },
+                        new() { Type = "open_map", Label = "Bad Map", Route = "https://evil.example.com/phish" }
+                    }
+                }
+            }
+        };
+        safety.SanitizeResponse(unsafeCards, knowledge);
+        Assert.Single(unsafeCards.Cards[0].Actions);
+        Assert.Equal("Safe Map", unsafeCards.Cards[0].Actions[0].Label);
+
+        // 5. Multilingual normalization for Tenglish / Hinglish queries
+        var norm = TravelAssistantSafetyService.NormalizeColloquialTravelQuery("Hyderabad nunchi repu takkuva rate bus");
+        Assert.Contains("from", norm);
+        Assert.Contains("tomorrow", norm);
+        Assert.Contains("cheapest", norm);
     }
 }

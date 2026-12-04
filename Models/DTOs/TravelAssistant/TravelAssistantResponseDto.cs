@@ -19,6 +19,15 @@ public class TravelAssistantResponseMetadataDto
     public bool ReadOnlyMode { get; set; } = true;
 }
 
+public class TravelAssistantStructuredCardDto
+{
+    public string CardType { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Subtitle { get; set; } = string.Empty;
+    public object? Data { get; set; }
+    public List<TravelAssistantActionDto> Actions { get; set; } = new();
+}
+
 public class TravelAssistantResponseDto
 {
     public bool Success { get; set; } = true;
@@ -37,6 +46,7 @@ public class TravelAssistantResponseDto
     /// </summary>
     public object Data { get; set; } = System.Array.Empty<object>();
 
+    public List<TravelAssistantStructuredCardDto> Cards { get; set; } = new();
     public List<TravelAssistantActionDto> Actions { get; set; } = new();
     public List<string> QuickReplies { get; set; } = new();
     public TravelAssistantSupportPrefillDto? SupportPrefill { get; set; }

@@ -494,6 +494,8 @@ public class SearchFlightsTool : ITravelAssistantTool
                         Infants = infants,
                         CabinClass = markupCabin,
                         TripType = isRoundTrip ? "twoway" : "oneway",
+                        FlightNumber = flightCodeDisplay,
+                        DepartureTime = card.DepartureTime,
                         DisplayTitle = $"{displayAirline} {flightCodeDisplay}".Trim(),
                         Fare = card.Fare
                     };
@@ -538,7 +540,10 @@ public class SearchFlightsTool : ITravelAssistantTool
             var refId = $"flt_{i + 1}";
             var (card, refDto) = filtered[i];
             card.ResultRef = refId;
-            card.NavigationRoute = BuildFlightRoute(origCity, origCode, destCity, destCode, depIso, retIso, isRoundTrip, adults, children, infants, cabinDisplay, refId);
+            card.NavigationRoute = BuildFlightRoute(
+                origCity, origCode, destCity, destCode, depIso, retIso, isRoundTrip,
+                adults, children, infants, cabinDisplay, refId,
+                refDto.ResultIndex, refDto.FlightNumber, refDto.DepartureTime);
             refDto.ResultRef = refId;
 
             session.TravelContext.ResultReferences[refId] = refDto;
@@ -760,20 +765,31 @@ public class SearchFlightsTool : ITravelAssistantTool
         int children,
         int infants,
         string cabinDisplay,
-        string? refId = null)
+        string? refId = null,
+        string? selectFlightKey = null,
+        string? selectFlightNo = null,
+        string? selectFlightDep = null)
     {
         var travellers = FormatTravellers(adults, children, infants);
         var parts = new List<string>
         {
             $"source={Uri.EscapeDataString($"{origCity} ({origCode})")}",
             $"destination={Uri.EscapeDataString($"{destCity} ({destCode})")}",
+            $"fromCode={Uri.EscapeDataString(origCode)}",
+            $"toCode={Uri.EscapeDataString(destCode)}",
             $"departureDate={depIso}",
             $"tripType={(isRoundTrip ? "twoway" : "oneway")}",
+            $"adults={adults}",
+            $"children={children}",
+            $"infants={infants}",
             $"travellers={Uri.EscapeDataString(travellers)}",
             $"cabinClass={Uri.EscapeDataString(cabinDisplay)}"
         };
         if (isRoundTrip && !string.IsNullOrWhiteSpace(retIso)) parts.Add($"returnDate={retIso}");
         if (!string.IsNullOrWhiteSpace(refId)) parts.Add($"selectionRef={Uri.EscapeDataString(refId)}");
+        if (!string.IsNullOrWhiteSpace(selectFlightKey)) parts.Add($"selectFlight={Uri.EscapeDataString(selectFlightKey)}");
+        if (!string.IsNullOrWhiteSpace(selectFlightNo)) parts.Add($"selectFlightNo={Uri.EscapeDataString(selectFlightNo)}");
+        if (!string.IsNullOrWhiteSpace(selectFlightDep)) parts.Add($"selectFlightDep={Uri.EscapeDataString(selectFlightDep)}");
         return $"/search/flights?{string.Join("&", parts)}";
     }
 
