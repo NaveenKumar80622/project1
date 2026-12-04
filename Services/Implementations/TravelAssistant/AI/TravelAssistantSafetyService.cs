@@ -138,6 +138,12 @@ public class TravelAssistantSafetyService
         params string?[] secretsToRedact)
     {
         response.Reply = RedactSecrets(response.Reply, secretsToRedact);
+        response.Reply = Regex.Replace(
+            response.Reply,
+            @"https?://(?:www\.)?picknbook\.com",
+            "https://picknbook.in",
+            RegexOptions.IgnoreCase,
+            RegexTimeout);
         if (!string.IsNullOrWhiteSpace(response.Disclaimer))
         {
             response.Disclaimer = RedactSecrets(response.Disclaimer, secretsToRedact);
@@ -184,7 +190,7 @@ public class TravelAssistantSafetyService
                 .Where(q => !string.IsNullOrWhiteSpace(q))
                 .Select(q => RedactSecrets(q, secretsToRedact).Trim())
                 .Where(q => !string.IsNullOrWhiteSpace(q))
-                .Select(q => q.Length > 60 ? q[..60] : q)
+                .Select(q => q.Length > 90 ? q[..90] : q)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(4)
                 .ToList();

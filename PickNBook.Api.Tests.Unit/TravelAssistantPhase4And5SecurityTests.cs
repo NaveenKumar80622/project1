@@ -298,5 +298,16 @@ public class TravelAssistantPhase4And5SecurityTests
         var evt = await db.TravelAssistantAnalyticsEvents.SingleAsync(e => e.EventType == "navigation_handoff");
         Assert.Equal("bus", evt.Vertical);
         Assert.DoesNotContain("evil.example.com", evt.MetadataJson ?? "", StringComparison.OrdinalIgnoreCase);
+
+        var safety = new TravelAssistantSafetyService();
+        var sanitized = new TravelAssistantResponseDto
+        {
+            Reply = "Continue on https://www.picknbook.com/search/buses",
+            QuickReplies = new() { "Find AC sleeper buses from Hyderabad to Bangalore tomorrow evening under 1000" }
+        };
+        safety.SanitizeResponse(sanitized, knowledge);
+        Assert.Contains("https://picknbook.in/search/buses", sanitized.Reply, StringComparison.Ordinal);
+        Assert.DoesNotContain("picknbook.com", sanitized.Reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Find AC sleeper buses from Hyderabad to Bangalore tomorrow evening under 1000", sanitized.QuickReplies[0]);
     }
 }

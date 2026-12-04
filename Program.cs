@@ -69,6 +69,22 @@ builder.Host.UseSerilog();
 // ---------------- SERVICES ----------------
 builder.Services.Configure<PickNBook.Api.Models.Config.SrdvSettings>(
     builder.Configuration.GetSection("Srdv"));
+builder.Services.PostConfigure<PickNBook.Api.Models.Config.SrdvSettings>(s =>
+{
+    string Resolve(string? current, string envKey) =>
+        !string.IsNullOrWhiteSpace(current)
+            ? current.Trim()
+            : (builder.Configuration[envKey] ?? Environment.GetEnvironmentVariable(envKey) ?? string.Empty).Trim();
+
+    s.ClientId = Resolve(s.ClientId, "SRDV_CLIENT_ID");
+    s.UserName = Resolve(s.UserName, "SRDV_USERNAME");
+    s.Password = Resolve(s.Password, "SRDV_PASSWORD");
+    s.ApiToken = Resolve(s.ApiToken, "SRDV_API_TOKEN");
+    s.BusClientId = Resolve(s.BusClientId, "SRDV_BUS_CLIENT_ID");
+    s.BusUserName = Resolve(s.BusUserName, "SRDV_BUS_USERNAME");
+    s.BusPassword = Resolve(s.BusPassword, "SRDV_BUS_PASSWORD");
+    s.BusApiToken = Resolve(s.BusApiToken, "SRDV_BUS_API_TOKEN");
+});
 
 builder.Services.Configure<CashfreeSettings>(
     builder.Configuration.GetSection("Cashfree"));
