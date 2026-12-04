@@ -14,7 +14,6 @@ namespace PickNBook.Api.Controllers.Public;
 /// <summary>
 /// Isolated V2 AI Conversational Travel Discovery Assistant API.
 /// Strictly read-only with respect to travel inventory and transactions.
-/// Does not replace or alter the production /api/public/chat chatbot.
 /// </summary>
 [ApiController]
 [Route("api/public/travel-assistant")]

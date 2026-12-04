@@ -363,15 +363,11 @@ public class TravelAssistantPhase1Tests
     }
 
     [Fact]
-    public async Task HttpIntegration_EnforcesRateLimitAndIsolatesProductionChatbotRoutes()
+    public async Task HttpIntegration_EnforcesRateLimitOnTravelAssistantRoute()
     {
-        // Verify both ChatbotController (/api/public/chat) and TravelAssistantController (/api/public/travel-assistant) coexist
-        var oldRoute = typeof(ChatbotController).GetCustomAttributes(typeof(RouteAttribute), false)
-            .OfType<RouteAttribute>().SingleOrDefault()?.Template;
         var newRoute = typeof(TravelAssistantController).GetCustomAttributes(typeof(RouteAttribute), false)
             .OfType<RouteAttribute>().SingleOrDefault()?.Template;
 
-        Assert.Equal("api/public/chat", oldRoute);
         Assert.Equal("api/public/travel-assistant", newRoute);
 
         var (db, provider, busCache) = await TravelAssistantTestHelper.CreateTestEnvironmentAsync();

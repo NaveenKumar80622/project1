@@ -45,9 +45,6 @@
   <ItemGroup>
     <Content Remove="wwwroot\profile-images.cs" />
     <EmbeddedResource Include="wwwroot\pick-n-book-logo.png" />
-    <Content Update="Data\chatbot_kb.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
     <Content Update="Data\travel_assistant_kb.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

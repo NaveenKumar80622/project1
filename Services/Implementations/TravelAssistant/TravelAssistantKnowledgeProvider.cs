@@ -12,7 +12,7 @@ namespace PickNBook.Api.Services.Implementations.TravelAssistant;
 
 /// <summary>
 /// Isolated knowledge base and route validator for the Travel Assistant V2.
-/// Reads Data/travel_assistant_kb.json without modifying or depending on the production Chatbot KB.
+/// Reads Data/travel_assistant_kb.json.
 /// </summary>
 public class TravelAssistantKnowledgeProvider : ITravelAssistantKnowledgeProvider
 {
