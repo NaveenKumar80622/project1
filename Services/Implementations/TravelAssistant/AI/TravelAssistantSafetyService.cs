@@ -144,6 +144,12 @@ public class TravelAssistantSafetyService
             "https://picknbook.in",
             RegexOptions.IgnoreCase,
             RegexTimeout);
+        response.Reply = Regex.Replace(
+            response.Reply,
+            @"\[([^\]]+)\]\(\s*(?:javascript|vbscript|data):[^)]*\)",
+            "$1",
+            RegexOptions.IgnoreCase,
+            RegexTimeout);
         if (!string.IsNullOrWhiteSpace(response.Disclaimer))
         {
             response.Disclaimer = RedactSecrets(response.Disclaimer, secretsToRedact);

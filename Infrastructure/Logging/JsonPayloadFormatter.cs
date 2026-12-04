@@ -14,7 +14,7 @@ namespace PickNBook.Api.Infrastructure.Logging
 
             string formatted = rawJson;
 
-            if (mode == PayloadLoggingMode.Beautified)
+            if (mode == PayloadLoggingMode.Beautified && (maxChars <= 0 || rawJson.Length <= maxChars))
             {
                 try
                 {

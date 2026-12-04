@@ -302,12 +302,18 @@ public class TravelAssistantPhase4And5SecurityTests
         var safety = new TravelAssistantSafetyService();
         var sanitized = new TravelAssistantResponseDto
         {
-            Reply = "Continue on https://www.picknbook.com/search/buses",
+            Reply = "Continue on https://www.picknbook.com/search/buses or [Search Buses](javascript:void(0))",
             QuickReplies = new() { "Find AC sleeper buses from Hyderabad to Bangalore tomorrow evening under 1000" }
         };
         safety.SanitizeResponse(sanitized, knowledge);
         Assert.Contains("https://picknbook.in/search/buses", sanitized.Reply, StringComparison.Ordinal);
         Assert.DoesNotContain("picknbook.com", sanitized.Reply, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("javascript:", sanitized.Reply, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("Find AC sleeper buses from Hyderabad to Bangalore tomorrow evening under 1000", sanitized.QuickReplies[0]);
+
+        var hugeJson = "{\"ApiToken\":\"secret123\",\"Result\":[" + string.Join(",", Enumerable.Repeat("{\"Name\":\"Hotel Test\",\"Price\":2500}", 25000)) + "]}";
+        var masked = PickNBook.Api.Infrastructure.Logging.DataMaskingHelper.MaskPayload(hugeJson, 10000);
+        Assert.Contains("***MASKED***", masked, StringComparison.Ordinal);
+        Assert.Contains("TRUNCATED", masked, StringComparison.Ordinal);
     }
 }

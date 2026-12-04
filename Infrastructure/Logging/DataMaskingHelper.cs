@@ -38,27 +38,56 @@ public static class DataMaskingHelper
 
     private static readonly string JoinedSensitivePattern = string.Join("|", SensitiveKeys);
 
+    private static readonly Regex SensitiveStringRegex = new(
+        $@"""({JoinedSensitivePattern})""\s*:\s*""([^""]*)""",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly Regex SensitiveNumericRegex = new(
+        $@"""({JoinedSensitivePattern})""\s*:\s*([0-9\.]+)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly Regex GoogleApiKeyRegex = new(
+        @"AIza[0-9A-Za-z\-_]{20,}",
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
+
+    private static readonly Regex CashfreeKeyRegex = new(
+        @"cfsk_[A-Za-z0-9_]{12,}",
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(500));
+
     public static string MaskPayload(string payload, int maxLength = 10000)
     {
         if (string.IsNullOrWhiteSpace(payload)) return payload;
 
-        // Mask string values of sensitive JSON keys
-        var patternStr = $@"""({JoinedSensitivePattern})""\s*:\s*""([^""]*)""";
-        payload = Regex.Replace(payload, patternStr, @"""$1"": ""***MASKED***""", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
+        int originalLength = payload.Length;
+        bool wasTruncated = maxLength > 0 && originalLength > maxLength;
+        string working = wasTruncated ? payload[..maxLength] : payload;
 
-        // Mask numeric/boolean values of sensitive JSON keys
-        var patternNum = $@"""({JoinedSensitivePattern})""\s*:\s*([0-9\.]+)";
-        payload = Regex.Replace(payload, patternNum, @"""$1"": ""***MASKED***""", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200));
-
-        // Mask inline Bearer/Basic/API keys if present
-        payload = Regex.Replace(payload, @"AIza[0-9A-Za-z\-_]{20,}", "***MASKED_KEY***", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        payload = Regex.Replace(payload, @"cfsk_[A-Za-z0-9_]{12,}", "***MASKED_KEY***", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-
-        if (maxLength > 0 && payload.Length > maxLength)
+        try
         {
-            payload = payload.Substring(0, maxLength) + $"... [TRUNCATED, original size: {payload.Length} chars]";
+            // Mask string values of sensitive JSON keys
+            working = SensitiveStringRegex.Replace(working, @"""$1"": ""***MASKED***""");
+
+            // Mask numeric/boolean values of sensitive JSON keys
+            working = SensitiveNumericRegex.Replace(working, @"""$1"": ""***MASKED***""");
+
+            // Mask inline Bearer/Basic/API keys if present
+            working = GoogleApiKeyRegex.Replace(working, "***MASKED_KEY***");
+            working = CashfreeKeyRegex.Replace(working, "***MASKED_KEY***");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return $"[Payload masking timed out, size: {originalLength} chars]";
         }
 
-        return payload;
+        if (wasTruncated)
+        {
+            working += $"... [TRUNCATED, original size: {originalLength} chars]";
+        }
+
+        return working;
     }
 }
