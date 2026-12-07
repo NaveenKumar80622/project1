@@ -33,7 +33,13 @@ public class TravelAssistantFunctionRegistry
         "compare_travel_options",
         "filter_stored_results",
         "search_travel_faq",
-        "build_travel_navigation"
+        "build_travel_navigation",
+        "get_offers_and_coupons",
+        "validate_coupon",
+        "get_my_bookings",
+        "check_refund_status",
+        "find_nearby_places",
+        "plan_trip_itinerary"
     };
 
     private static readonly string[] ForbiddenNameFragments =
@@ -129,6 +135,7 @@ public class TravelAssistantFunctionRegistry
     public static bool IsForbiddenToolName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return true;
+        if (ApprovedToolNames.Contains(name.Trim())) return false;
         return ForbiddenNameFragments.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase));
     }
 }
