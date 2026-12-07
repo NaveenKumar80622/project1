@@ -1623,7 +1623,7 @@ namespace PickNBook.Api.Services.Implementations
                     var passengers = isGds 
                         ? JsonSerializer.Deserialize<FlightTicketGDSProxyRequestDto>(pending.BookingPayloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.Passengers 
                         : JsonSerializer.Deserialize<FlightTicketLCCProxyRequestDto>(pending.BookingPayloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.Passengers;
-                    return await HandleFlightResponseAsync(payment, existingExecution.SupplierResponseJson ?? "{}", "", "", isLccInner, passengers, existingExecution);
+                    return await HandleFlightResponseAsync(payment, existingExecution.SupplierResponseJson ?? "{}", "", "", isLccInner, passengers, existingExecution, pending.PricingSnapshotJson);
                 }
 
                 if (isGds)
@@ -1644,7 +1644,7 @@ namespace PickNBook.Api.Services.Implementations
 
                     var responseRaw = await srdvFlightService.TicketGDSRawAsync(request);
                     var flightProxy = JsonSerializer.Deserialize<FlightTicketGDSProxyRequestDto>(pending.BookingPayloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    return await HandleFlightResponseAsync(payment, responseRaw, request.TraceId, request.ResultIndex, isLcc: false, flightProxy?.Passengers, null);
+                    return await HandleFlightResponseAsync(payment, responseRaw, request.TraceId, request.ResultIndex, isLcc: false, flightProxy?.Passengers, null, pending.PricingSnapshotJson);
                 }
                 else
                 {
@@ -1664,7 +1664,7 @@ namespace PickNBook.Api.Services.Implementations
 
                     var responseRaw = await srdvFlightService.TicketLCCRawAsync(request);
                     var flightProxy = JsonSerializer.Deserialize<FlightTicketLCCProxyRequestDto>(pending.BookingPayloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    return await HandleFlightResponseAsync(payment, responseRaw, request.TraceId, request.ResultIndex, isLcc: true, flightProxy?.Passengers, null);
+                    return await HandleFlightResponseAsync(payment, responseRaw, request.TraceId, request.ResultIndex, isLcc: true, flightProxy?.Passengers, null, pending.PricingSnapshotJson);
                 }
             }
             catch (Exception ex)
@@ -1703,7 +1703,7 @@ namespace PickNBook.Api.Services.Implementations
                         if (string.Equals(bookingStatus, "SUCCESS", StringComparison.OrdinalIgnoreCase))
                         {
                             _logger.LogInformation("BookingDetails recovery SUCCEEDED for Payment {PaymentId}, TraceId {TraceId}. Proceeding with fulfillment.", payment.Id, tid);
-                            return await HandleFlightResponseAsync(payment, recoveryDetails, recoveryTraceId ?? "", recoveryResultIndex ?? "", !isGds, recoveryPassengers, null);
+                            return await HandleFlightResponseAsync(payment, recoveryDetails, recoveryTraceId ?? "", recoveryResultIndex ?? "", !isGds, recoveryPassengers, null, pending.PricingSnapshotJson);
                         }
                         else if (string.Equals(bookingStatus, "MANUAL_CHECK_REQUIRED", StringComparison.OrdinalIgnoreCase) ||
                                  string.Equals(bookingStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
@@ -1725,10 +1725,15 @@ namespace PickNBook.Api.Services.Implementations
             }
         }
 
-        private async Task<(bool Success, string? ErrorMessage)> HandleFlightResponseAsync(Payment payment, string responseRaw, string traceId, string resultIndex, bool isLcc, List<LCCPassengerDto>? requestPassengers, SupplierFulfillmentExecution? existingExecution)
+        private async Task<(bool Success, string? ErrorMessage)> HandleFlightResponseAsync(Payment payment, string responseRaw, string traceId, string resultIndex, bool isLcc, List<LCCPassengerDto>? requestPassengers, SupplierFulfillmentExecution? existingExecution, string? pricingSnapshotJson = null)
         {
             using var doc = JsonDocument.Parse(responseRaw);
             var root = doc.RootElement;
+            decimal resolvedSsrAmount = PickNBook.Api.Helpers.FlightSsrHelper.ExtractSsrAmountFromSrdvJson(responseRaw);
+            if (resolvedSsrAmount == 0m && !string.IsNullOrWhiteSpace(pricingSnapshotJson))
+            {
+                resolvedSsrAmount = PickNBook.Api.Helpers.FlightSsrHelper.ExtractSsrAmountFromSnapshot(pricingSnapshotJson);
+            }
             
             bool isSuccess = false;
             JsonElement resp = root;
@@ -1862,6 +1867,7 @@ namespace PickNBook.Api.Services.Implementations
                             WalletPaidAmount = payment.WalletUsedAmount,
                             GatewayPaidAmount = payment.GatewayPaidAmount > 0 || payment.WalletUsedAmount > 0 ? payment.GatewayPaidAmount : payment.FinalPayableAmount,
                             NetFareInr = payment.OriginalAmount,
+                            SsrAmountInr = resolvedSsrAmount,
                             MarkupAmount = payment.MarkupAmount,
                             CouponDiscount = payment.DiscountAmount,
                             PassengerName = requestPassengers?.FirstOrDefault()?.FirstName ?? "",
@@ -2013,6 +2019,7 @@ namespace PickNBook.Api.Services.Implementations
                     if (ticketBaseFare > 0) reservation.SupplierBaseFare = ticketBaseFare;
                     if (ticketTax > 0) reservation.SupplierTaxAmount = ticketTax;
                     if (ticketTotalFare > 0) reservation.SupplierTotalFare = ticketTotalFare;
+                    if (resolvedSsrAmount > 0m) reservation.SsrAmountInr = resolvedSsrAmount;
                     reservation.PaymentMethod = PickNBook.Api.Helpers.PaymentMethodHelper.ResolvePaymentMethod(payment.PaymentMethod, payment.GatewayPaymentMethod, payment.WalletUsedAmount, payment.GatewayPaidAmount);
                     reservation.WalletPaidAmount = payment.WalletUsedAmount;
                     reservation.GatewayPaidAmount = payment.GatewayPaidAmount > 0 || payment.WalletUsedAmount > 0 ? payment.GatewayPaidAmount : payment.FinalPayableAmount;
@@ -2178,6 +2185,7 @@ namespace PickNBook.Api.Services.Implementations
                     SupplierBaseFare = ticketBaseFare,
                     SupplierTaxAmount = ticketTax,
                     SupplierTotalFare = ticketTotalFare > 0 ? ticketTotalFare : (ticketBaseFare + ticketTax),
+                    SsrAmountInr = resolvedSsrAmount,
                     MarkupAmount = payment.MarkupAmount,
                     CouponDiscount = payment.DiscountAmount,
                     SrdvTicketResponseJson = responseRaw,

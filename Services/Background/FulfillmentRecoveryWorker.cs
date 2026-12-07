@@ -567,7 +567,15 @@ namespace PickNBook.Api.Services.Background
                         }
 
                         decimal flightServiceCharge = isInternational ? 118.00m : 59.00m;
-                        decimal flightCommercialMargin = Math.Max(0m, (res.CustomerFareInr > 0 ? res.CustomerFareInr : res.TotalPriceInr) - res.NetFareInr);
+                        decimal resolvedFlightSsr = res.SsrAmountInr > 0m
+                            ? res.SsrAmountInr
+                            : PickNBook.Api.Helpers.FlightSsrHelper.ExtractSsrAmountFromSrdvJson(res.SrdvTicketResponseJson);
+                        decimal flightCommercialMargin = Math.Max(0m, PickNBook.Api.Helpers.FlightSsrHelper.CalculateProfit(
+                            res.CustomerFareInr > 0 ? res.CustomerFareInr : res.TotalPriceInr,
+                            res.NetFareInr,
+                            res.TotalPriceInr,
+                            resolvedFlightSsr,
+                            0m));
 
                         var refundInput = new PickNBook.Api.Models.DTOs.RefundCalculationInput
                         {

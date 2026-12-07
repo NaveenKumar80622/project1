@@ -170,8 +170,11 @@ namespace PickNBook.Api.Controllers
                 paymentsByBooking.TryGetValue(x.Id, out var payment);
                 var convenienceFee = payment?.ConvenienceFee ?? 0m;
                 var customerFare = x.CustomerFareInr > 0 ? x.CustomerFareInr : x.TotalPriceInr;
-                var netFare = x.NetFareInr > 0 ? x.NetFareInr : x.TotalPriceInr;
-                var profit = (customerFare - netFare) + convenienceFee;
+                decimal resolvedSsrAmount = x.SsrAmountInr > 0m
+                    ? x.SsrAmountInr
+                    : PickNBook.Api.Helpers.FlightSsrHelper.ExtractSsrAmountFromSrdvJson(x.SrdvTicketResponseJson);
+                var profit = PickNBook.Api.Helpers.FlightSsrHelper.CalculateProfit(
+                    customerFare, x.NetFareInr, x.TotalPriceInr, resolvedSsrAmount, convenienceFee);
 
                 decimal resolvedBaseFare = x.SupplierBaseFare;
                 decimal resolvedTax = x.SupplierTaxAmount;
@@ -256,7 +259,7 @@ namespace PickNBook.Api.Controllers
                     MarkupAmountInr = x.MarkupAmount > 0 ? x.MarkupAmount : x.B2CMarkupAmountInr,
                     DiscountAmountInr = x.DiscountAmountInr > 0 ? x.DiscountAmountInr : x.B2CDiscountAmountInr,
                     ConvenienceFeeInr = convenienceFee,
-                    SsrAmountInr = x.SsrAmountInr,
+                    SsrAmountInr = resolvedSsrAmount,
                     CustomerFareInr = customerFare,
                     NetFareInr = 0m,
                     ProfitInr = profit,
@@ -838,7 +841,12 @@ namespace PickNBook.Api.Controllers
 
 
                     decimal totalFare = booking.CustomerFareInr > 0 ? booking.CustomerFareInr : booking.TotalPriceInr;
-                    decimal offeredFare = booking.NetFareInr > 0 ? booking.NetFareInr : (booking.SupplierTotalFare > 0 ? booking.SupplierTotalFare : totalFare);
+                    decimal resolvedSsr = booking.SsrAmountInr > 0m
+                        ? booking.SsrAmountInr
+                        : PickNBook.Api.Helpers.FlightSsrHelper.ExtractSsrAmountFromSrdvJson(booking.SrdvTicketResponseJson);
+                    decimal offeredFare = booking.NetFareInr > 0
+                        ? booking.NetFareInr + resolvedSsr
+                        : (booking.SupplierTotalFare > 0 ? booking.SupplierTotalFare + resolvedSsr : totalFare);
 
                     // Airlines cancellation charges: prefer actual supplier cancellation charge from cancellation record
                     decimal airlineCancellationCharges = cancellation != null && cancellation.SupplierCancellationCharge > 0
