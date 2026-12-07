@@ -31,10 +31,13 @@ namespace PickNBook.Api.Helpers
 
                 if (fareEl.ValueKind == JsonValueKind.Object)
                 {
-                    fareLevelSsr += ReadDecimalProp(fareEl, "TotalBaggageCharges");
-                    fareLevelSsr += ReadDecimalProp(fareEl, "TotalMealCharges");
-                    fareLevelSsr += ReadDecimalProp(fareEl, "TotalSeatCharges");
-                    fareLevelSsr += ReadDecimalProp(fareEl, "TotalSpecialServiceCharges");
+                    decimal itemizedSsr =
+                        ReadDecimalProp(fareEl, "TotalBaggageCharges") +
+                        ReadDecimalProp(fareEl, "TotalMealCharges") +
+                        ReadDecimalProp(fareEl, "TotalSeatCharges");
+                    decimal totalSpecialSsr = ReadDecimalProp(fareEl, "TotalSpecialServiceCharges");
+                    // TotalSpecialServiceCharges in SRDV is the aggregate of Baggage + Meal + Seat; do not add it on top of itemized totals.
+                    fareLevelSsr = itemizedSsr > 0m ? Math.Max(itemizedSsr, totalSpecialSsr) : totalSpecialSsr;
                 }
 
                 decimal paxLevelSsr = 0m;
