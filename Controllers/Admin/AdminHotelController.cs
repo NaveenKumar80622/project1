@@ -752,7 +752,8 @@ public class AdminHotelController : AdminApiController
                 Adults = s.Adults,
                 Rooms = s.Rooms,
                 UserId = s.UserId,
-                SearchedAtUtc = DateTime.SpecifyKind(s.SearchedAtUtc, DateTimeKind.Utc)
+                SearchedAtUtc = DateTime.SpecifyKind(s.SearchedAtUtc, DateTimeKind.Utc),
+                SearchedAtIst = IndiaTimeHelper.ToIstOffset(s.SearchedAtUtc)
             };
         }).ToList();
 

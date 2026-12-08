@@ -92,6 +92,33 @@ public static class IndiaTimeHelper
     }
 
     /// <summary>
+    /// Converts a UTC DateTime (or unspecified DateTime from MySQL stored as UTC) to an IST
+    /// DateTimeOffset with explicit +05:30 offset so JSON serialization never emits a misleading 'Z' suffix.
+    /// </summary>
+    public static DateTimeOffset ToIstOffset(DateTime dt)
+    {
+        if (dt == default) return default;
+
+        DateTime utc = dt.Kind switch
+        {
+            DateTimeKind.Utc => dt,
+            DateTimeKind.Local => dt.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+        };
+
+        return new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(IndiaOffset);
+    }
+
+    /// <summary>
+    /// Nullable overload for ToIstOffset.
+    /// </summary>
+    public static DateTimeOffset? ToIstOffset(DateTime? dt)
+    {
+        if (!dt.HasValue || dt.Value == default) return null;
+        return ToIstOffset(dt.Value);
+    }
+
+    /// <summary>
     /// Returns the current instant in Indian Standard Time.
     /// </summary>
     public static DateTime UtcNowIst()

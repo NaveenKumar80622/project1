@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PickNBook.Api.Data;
+using PickNBook.Api.Helpers;
 using PickNBook.Api.Models.Config;
 using System;
 using System.Linq;
@@ -26,35 +27,36 @@ namespace PickNBook.Api.Controllers.Admin
         {
             if (limit <= 0 || limit > 500) limit = 100;
 
-            var logs = await _dbContext.FlightSearchLogs
+            var rows = await _dbContext.FlightSearchLogs
                 .AsNoTracking()
                 .OrderByDescending(x => x.SearchedAtUtc)
                 .Take(limit)
-                .Select(x => new
-                {
-                    x.Id,
-                    x.UserId,
-                    x.UserOrGuestId,
-                    x.IsGuest,
-                    x.FromCity,
-                    x.FromCityName,
-                    x.ToCity,
-                    x.ToCityName,
-                    x.DepartDate,
-                    x.ReturnDate,
-                    x.Adults,
-                    x.Children,
-                    x.Infants,
-                    x.TripType,
-                    TripTypeName = x.TripType == "2" ? "RoundTrip" : (x.TripType == "3" ? "MultiCity" : "OneWay"),
-                    x.RouteSummary,
-                    x.SegmentsJson,
-                    x.TraceId,
-                    x.EndUserIp,
-                    SearchedAtUtc = DateTime.SpecifyKind(x.SearchedAtUtc, DateTimeKind.Utc),
-                    SearchedAtIst = DateTime.SpecifyKind(x.SearchedAtUtc, DateTimeKind.Utc).AddHours(5.5)
-                })
                 .ToListAsync();
+
+            var logs = rows.Select(x => new
+            {
+                x.Id,
+                x.UserId,
+                x.UserOrGuestId,
+                x.IsGuest,
+                x.FromCity,
+                x.FromCityName,
+                x.ToCity,
+                x.ToCityName,
+                x.DepartDate,
+                x.ReturnDate,
+                x.Adults,
+                x.Children,
+                x.Infants,
+                x.TripType,
+                TripTypeName = x.TripType == "2" ? "RoundTrip" : (x.TripType == "3" ? "MultiCity" : "OneWay"),
+                x.RouteSummary,
+                x.SegmentsJson,
+                x.TraceId,
+                x.EndUserIp,
+                SearchedAtUtc = DateTime.SpecifyKind(x.SearchedAtUtc, DateTimeKind.Utc),
+                SearchedAtIst = IndiaTimeHelper.ToIstOffset(x.SearchedAtUtc)
+            });
 
             return Ok(logs);
         }

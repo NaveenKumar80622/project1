@@ -1851,7 +1851,8 @@ namespace PickNBook.Api.Controllers
                 FromCity = srdvBusService.MapCityCodeToName(x.FromCity),
                 ToCity = srdvBusService.MapCityCodeToName(x.ToCity),
                 x.JourneyDate,
-                SearchedAtUtc = ToIst(x.SearchedAtUtc)
+                SearchedAtUtc = DateTime.SpecifyKind(x.SearchedAtUtc, DateTimeKind.Utc),
+                SearchedAtIst = IndiaTimeHelper.ToIstOffset(x.SearchedAtUtc)
             });
 
             return Ok(response);
